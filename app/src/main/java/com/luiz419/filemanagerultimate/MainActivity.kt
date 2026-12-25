@@ -25,6 +25,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
 import android.widget.VideoView
 import android.media.MediaPlayer
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.graphics.BitmapFactory
 import android.view.ViewGroup
 import androidx.compose.foundation.verticalScroll
@@ -85,8 +87,9 @@ private var appDark by mutableStateOf(Color(0xFF101820))
 private var panelDark by mutableStateOf(Color(0xFF1B2632))
 private var accentBlue by mutableStateOf(Color(0xFF42A5F5))
 private var textBright by mutableStateOf(Color(0xFFEAF2F8))
+private var themeIsLight by mutableStateOf(false)
 
-private fun applyColorTheme(name: String) { when (name) {
+private fun applyColorTheme(name: String) { themeIsLight = name == "Claro"; when (name) {
 "Roxo" -> { appDark=Color(0xFF170F24); panelDark=Color(0xFF281B3A); accentBlue=Color(0xFFCE93D8); textBright=Color(0xFFF5EAF8) }
 "Verde" -> { appDark=Color(0xFF0E1D16); panelDark=Color(0xFF1A3024); accentBlue=Color(0xFF69F0AE); textBright=Color(0xFFE5F5EA) }
 "Claro" -> { appDark=Color(0xFFF2F4F7); panelDark=Color(0xFFFFFFFF); accentBlue=Color(0xFF1976D2); textBright=Color(0xFF17202A) }
@@ -96,13 +99,25 @@ private fun applyColorTheme(name: String) { when (name) {
 "Rosa" -> { appDark=Color(0xFF24121D); panelDark=Color(0xFF38202D); accentBlue=Color(0xFFF48FB1); textBright=Color(0xFFFFEAF1) }
 "Oceano" -> { appDark=Color(0xFF071C2A); panelDark=Color(0xFF123348); accentBlue=Color(0xFF4DD0E1); textBright=Color(0xFFE1F7FA) }
 "Cinza" -> { appDark=Color(0xFF17191C); panelDark=Color(0xFF292D32); accentBlue=Color(0xFFB0BEC5); textBright=Color(0xFFF0F2F4) }
+"Turquesa" -> { appDark=Color(0xFF082422); panelDark=Color(0xFF123B38); accentBlue=Color(0xFF4DB6AC); textBright=Color(0xFFE0F2F1) }
+"Dourado" -> { appDark=Color(0xFF251E0A); panelDark=Color(0xFF3B3014); accentBlue=Color(0xFFFFD54F); textBright=Color(0xFFFFF8E1) }
+"Violeta" -> { appDark=Color(0xFF17102B); panelDark=Color(0xFF2A1C45); accentBlue=Color(0xFFB39DDB); textBright=Color(0xFFF3E5F5) }
+"Grafite" -> { appDark=Color(0xFF101214); panelDark=Color(0xFF25282B); accentBlue=Color(0xFF90A4AE); textBright=Color(0xFFECEFF1) }
+"Sonic" -> { appDark=Color(0xFF061C48); panelDark=Color(0xFF0D347A); accentBlue=Color(0xFFFFD600); textBright=Color(0xFFFFFFFF) }
 else -> { appDark=Color(0xFF101820); panelDark=Color(0xFF1B2632); accentBlue=Color(0xFF42A5F5); textBright=Color(0xFFEAF2F8) }
 } }
 
 @Composable
 fun FileManagerTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = if (themeIsLight) lightColorScheme(
+            primary = accentBlue,
+            secondary = Color(0xFF00897B),
+            background = appDark,
+            surface = panelDark,
+            onBackground = textBright,
+            onSurface = textBright
+        ) else darkColorScheme(
             primary = accentBlue,
             secondary = Color(0xFF80CBC4),
             background = appDark,
@@ -154,6 +169,8 @@ fun FileManagerHome() {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     var settingsDialog by remember { mutableStateOf(false) }
+    var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
+    var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true))
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
     var archiveBrowsingFile by remember { mutableStateOf<File?>(null) }
@@ -219,6 +236,15 @@ fun FileManagerHome() {
             }
         } else {
             storagePermissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        }
+    }
+
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            backgroundUri = uri.toString()
+            context.getSharedPreferences("fm_settings", 0).edit().putString("background_uri", backgroundUri).apply()
+            Toast.makeText(context, "Imagem de fundo aplicada", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -300,8 +326,13 @@ fun FileManagerHome() {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { newTxtName = "novo_arquivo.txt"; createTxtDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
-                Icon(Icons.Default.Edit, contentDescription = "Criar e abrir editor de texto")
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FloatingActionButton(onClick = { if (uiSounds) playUiSound(context); newTxtName = "novo_arquivo.txt"; createTxtDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
+                    Icon(Icons.Default.Edit, contentDescription = "Criar arquivo de texto")
+                }
+                FloatingActionButton(onClick = { if (uiSounds) playUiSound(context); newFolderName = ""; createFolderDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
+                    Icon(Icons.Default.CreateNewFolder, contentDescription = "Criar pasta")
+                }
             }
         }
     ) { padding ->
@@ -706,8 +737,19 @@ fun FileManagerHome() {
                 Slider(value = fontScalePref, onValueChange = { fontScalePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("font_scale", it).apply() }, valueRange = 0.7f..2.0f, steps = 12)
                 Text("\${(fontScalePref * 100).toInt()}%")
                 Text("Cor / tema")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza", "Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
                 Text("Personalização aplicada imediatamente e salva.")
+                Text("Paletas adicionais")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sons da interface", modifier = Modifier.weight(1f))
+                    Switch(checked = uiSounds, onCheckedChange = { uiSounds = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("ui_sounds", it).apply() })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Imagem de fundo", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { backgroundPicker.launch(arrayOf("image/*")) }) { Text("Escolher") }
+                    TextButton(onClick = { backgroundUri = null; context.getSharedPreferences("fm_settings", 0).edit().remove("background_uri").apply() }) { Text("Remover") }
+                }
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
             }
@@ -1009,6 +1051,14 @@ private fun performFtpAction(host: String, port: Int?, user: String, password: S
         if (success) "FTP: ação '$action' concluída." else "FTP: ação '$action' falhou: " + ftp.replyString
     } catch (e: Exception) { "FTP: " + e.message }
     finally { try { if (ftp.isConnected) { ftp.logout(); ftp.disconnect() } } catch (_: Exception) {} }
+}
+
+private fun playUiSound(context: android.content.Context) {
+    try {
+        val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 35)
+        tone.startTone(ToneGenerator.TONE_PROP_ACK, 70)
+        tone.release()
+    } catch (_: Exception) {}
 }
 
 private fun getLocalFtpIp(): String {
