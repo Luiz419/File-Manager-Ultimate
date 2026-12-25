@@ -213,7 +213,7 @@ fun FileManagerHome() {
                 transferInProgress = false
                 transferProgress = 100
                 transferLabel = "Concluído: $successCount/${sources.size} item(ns)"
-                if (isCut && successCount == sources.size) clipboardFiles.clear()
+                if (successCount == sources.size) { clipboardFiles.clear(); clipboardCut = false }
                 Toast.makeText(context, transferLabel, Toast.LENGTH_LONG).show()
                 refreshKey++
             }
@@ -417,8 +417,11 @@ fun FileManagerHome() {
                 Row(Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (selectedFiles.isNotEmpty()) {
                         Text("${selectedFiles.size} selecionado(s)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                        TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = false; selectedFiles.clear(); transferLabel = "Copiado para a área de transferência" }) { Text("Copiar") }
-                        TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = true; selectedFiles.clear(); transferLabel = "Recortado para mover" }) { Text("Recortar") }
+                        TextButton(enabled = !transferInProgress, onClick = { selectedFiles.clear(); selectedFiles.addAll(listedFiles) }) { Text("Tudo") }
+                        TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = false; selectedFiles.clear(); transferLabel = "Copiado para a área de transferência"; playUiSound(context, "select") }) { Text("Copiar") }
+                        TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = true; selectedFiles.clear(); transferLabel = "Recortado para mover"; playUiSound(context, "select") }) { Text("Recortar") }
+                        TextButton(enabled = !transferInProgress, onClick = { val chosen = selectedFiles.toList(); Thread { val ok = chosen.all { it.deleteRecursively() }; context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "Itens excluídos" else "Exclusão parcial", Toast.LENGTH_LONG).show() } }.start() }) { Text("Excluir") }
+                        TextButton(enabled = !transferInProgress, onClick = { val chosen = selectedFiles.toList(); Thread { val out = File(currentFolder, "selecionados_${System.currentTimeMillis()}.zip"); val ok = zipFilesToArchive(chosen, out); context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar seleção", Toast.LENGTH_LONG).show() } }.start() }) { Text("ZIP") }
                         TextButton(onClick = { selectedFiles.clear() }) { Text("Limpar") }
                     } else {
                         Text("${clipboardFiles.size} item(ns) na área • ${if (clipboardCut) "mover" else "copiar"}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
@@ -1328,4 +1331,26 @@ private fun unzipFile(zip: File, destination: File) {
             entry = zis.nextEntry
         }
     }
+}
+
+private fun zipFilesToArchive(sources: List<File>, zip: File): Boolean {
+    return try {
+        java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { zos ->
+            sources.forEach { source ->
+                fun add(file: File, entryName: String) {
+                    if (file.isDirectory) {
+                        val dirName = entryName.trimEnd('/') + "/"
+                        zos.putNextEntry(java.util.zip.ZipEntry(dirName)); zos.closeEntry()
+                        file.listFiles()?.forEach { child -> add(child, dirName + child.name) }
+                    } else {
+                        zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                        file.inputStream().buffered().use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
+                add(source, source.name)
+            }
+        }
+        true
+    } catch (_: Exception) { zip.delete(); false }
 }
