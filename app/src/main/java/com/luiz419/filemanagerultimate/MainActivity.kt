@@ -477,16 +477,20 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                         resultText = "Perfil salvo. Conectando…"
                         Thread {
                             val message = try {
-                                FTPClient().use { ftp ->
+                                val ftp = FTPClient()
+                                try {
                                     ftp.connect(host.trim(), p)
                                     if (!ftp.login(remoteUser, remotePassword)) throw IllegalStateException("Login recusado")
                                     ftp.enterLocalPassiveMode()
                                     ftp.setFileType(org.apache.commons.net.ftp.FTP.BINARY_FILE_TYPE)
-                                    val entries: String = ftp.listFiles()
-                                        .map { item -> (if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name }
-                                        .joinToString(separator = "\n")
+                                    val files: Array<org.apache.commons.net.ftp.FTPFile> = ftp.listFiles()
+                                    val entries: String = files.joinToString(separator = "\n") { item ->
+                                        (if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name
+                                    }
                                     ftp.logout()
                                     "Conectado em $host:$p\n${if (entries.isEmpty()) "(pasta vazia)" else entries}"
+                                } finally {
+                                    if (ftp.isConnected) ftp.disconnect()
                                 }
                             } catch (e: Exception) { "Erro FTP: " + e.message }
                             context.mainExecutor.execute { resultText = message }
