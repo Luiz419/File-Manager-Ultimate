@@ -154,6 +154,7 @@ fun FileManagerHome() {
     var renameTarget by remember { mutableStateOf<File?>(null) }
     var compressionSources by remember { mutableStateOf<List<File>>(emptyList()) }
     var compressionDialog by remember { mutableStateOf(false) }
+    var bulkDeleteConfirm by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var createFolderDialog by remember { mutableStateOf(false) }
     var createTxtDialog by remember { mutableStateOf(false) }
@@ -422,7 +423,7 @@ fun FileManagerHome() {
                         TextButton(enabled = !transferInProgress, onClick = { selectedFiles.clear(); selectedFiles.addAll(listedFiles) }) { Text("Tudo") }
                         TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = false; selectedFiles.clear(); transferLabel = "Copiado para a área de transferência"; playUiSound(context, "select") }) { Text("Copiar") }
                         TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = true; selectedFiles.clear(); transferLabel = "Recortado para mover"; playUiSound(context, "select") }) { Text("Recortar") }
-                        TextButton(enabled = !transferInProgress, onClick = { val chosen = selectedFiles.toList(); Thread { val ok = chosen.all { it.deleteRecursively() }; context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "Itens excluídos" else "Exclusão parcial", Toast.LENGTH_LONG).show() } }.start() }) { Text("Excluir") }
+                        TextButton(enabled = !transferInProgress, onClick = { bulkDeleteConfirm = true }) { Text("Excluir") }
                         TextButton(enabled = !transferInProgress, onClick = { compressionSources = selectedFiles.toList(); compressionDialog = true }) { Text("Compactar") }
                         TextButton(onClick = { selectedFiles.clear() }) { Text("Limpar") }
                     } else {
@@ -509,6 +510,17 @@ fun FileManagerHome() {
     }
     }
 
+
+
+    if (bulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { bulkDeleteConfirm = false },
+            title = { Text("Excluir itens selecionados?") },
+            text = { Text("Isso excluirá permanentemente ${selectedFiles.size} item(ns).") },
+            confirmButton = { TextButton(onClick = { bulkDeleteConfirm = false; val chosen = selectedFiles.toList(); Thread { val ok = chosen.all { it.deleteRecursively() }; context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "Itens excluídos" else "Exclusão parcial", Toast.LENGTH_LONG).show() } }.start() }) { Text("Excluir definitivamente") } },
+            dismissButton = { TextButton(onClick = { bulkDeleteConfirm = false }) { Text("Cancelar") } }
+        )
+    }
 
     if (compressionDialog && compressionSources.isNotEmpty()) {
         AlertDialog(
