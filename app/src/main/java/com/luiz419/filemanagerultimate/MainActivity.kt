@@ -68,6 +68,8 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+        window.setBackgroundColor(android.graphics.Color.BLACK)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES } }
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -88,6 +90,7 @@ private fun applyColorTheme(name: String) { when (name) {
 "Verde" -> { appDark=Color(0xFF0E1D16); panelDark=Color(0xFF1A3024); accentBlue=Color(0xFF69F0AE); textBright=Color(0xFFE5F5EA) }
 "Claro" -> { appDark=Color(0xFFF2F4F7); panelDark=Color(0xFFFFFFFF); accentBlue=Color(0xFF1976D2); textBright=Color(0xFF17202A) }
 "Vermelho" -> { appDark=Color(0xFF211010); panelDark=Color(0xFF351B1B); accentBlue=Color(0xFFFF8A80); textBright=Color(0xFFFFEEEE) }
+"AMOLED" -> { appDark=Color.Black; panelDark=Color(0xFF090909); accentBlue=Color(0xFF42A5F5); textBright=Color(0xFFF5F5F5) }
 else -> { appDark=Color(0xFF101820); panelDark=Color(0xFF1B2632); accentBlue=Color(0xFF42A5F5); textBright=Color(0xFFEAF2F8) }
 } }
 
@@ -278,7 +281,7 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
                         DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; settingsDialog = true })
-                        DropdownMenuItem(text = { Text("Editor de texto") }, onClick = { menuExpanded = false; Toast.makeText(context, "Abra um arquivo .txt e use Editar no menu dele.", Toast.LENGTH_LONG).show() })
+                        
                         DropdownMenuItem(text = { Text("Terminal ROOT (verificar)") }, onClick = { menuExpanded = false; Thread { val result = try { Runtime.getRuntime().exec(arrayOf("su","-c","id")).inputStream.bufferedReader().readText() } catch (e: Exception) { "ROOT indisponível: ${e.message}" }; context.mainExecutor.execute { rootOutput = result; Toast.makeText(context, result.ifBlank { "ROOT não concedido" }, Toast.LENGTH_LONG).show() } }.start() })
                     }
                 },
@@ -286,8 +289,8 @@ fun FileManagerHome() {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { createFolderDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
-                Icon(Icons.Default.CreateNewFolder, contentDescription = "Criar pasta")
+            FloatingActionButton(onClick = { newTxtName = "novo_arquivo.txt"; createTxtDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
+                Icon(Icons.Default.Edit, contentDescription = "Criar e abrir editor de texto")
             }
         }
     ) { padding ->
@@ -444,7 +447,7 @@ fun FileManagerHome() {
                 Slider(value = fontScalePref, onValueChange = { fontScalePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("font_scale", it).apply() }, valueRange = 0.7f..2.0f, steps = 12)
                 Text("\${(fontScalePref * 100).toInt()}%")
                 Text("Cor / tema")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
                 Text("Personalização aplicada imediatamente e salva.")
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
