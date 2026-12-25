@@ -399,7 +399,7 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
         }
         IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ações", tint = Color(0xFF9EADB9)) }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            if (!file.isDirectory && file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz")) {
+            if (!file.isDirectory && file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                 DropdownMenuItem(text = { Text("Extrair aqui / abrir arquivo compactado") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
             if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
@@ -425,7 +425,7 @@ private fun extractRarFile(context: android.content.Context, rar: File, currentF
             val destination = File(currentFolder, rar.nameWithoutExtension)
             destination.mkdirs()
             if (ext == "rar") Junrar.extract(rar, destination)
-            else if (ext in listOf("tar", "tgz", "gz", "bz2", "xz", "txz")) {
+            else if (ext in listOf("tar", "tgz", "gz", "bz2", "xz", "txz", "jar", "war", "ear", "apk", "ar", "cpio")) {
                 var stream: java.io.InputStream = rar.inputStream().buffered()
                 if (ext == "gz" || ext == "tgz") stream = GzipCompressorInputStream(stream)
                 if (ext == "bz2") stream = BZip2CompressorInputStream(stream)
@@ -437,6 +437,23 @@ private fun extractRarFile(context: android.content.Context, rar: File, currentF
                         if (!out.canonicalPath.startsWith(destination.canonicalPath + File.separator)) throw SecurityException("Entrada inválida")
                         if (entry.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); out.outputStream().buffered().use { tar.copyTo(it) } }
                         entry = tar.nextTarEntry
+                    }
+                }
+            } else if (ext == "7z") {
+                org.apache.commons.compress.archivers.sevenz.SevenZFile.builder().setFile(rar).get().use { sevenZ ->
+                    val buffer = ByteArray(8192)
+                    var entry = sevenZ.nextEntry
+                    while (entry != null) {
+                        val out = File(destination, entry.name)
+                        if (!out.canonicalPath.startsWith(destination.canonicalPath + File.separator) && out.canonicalPath != destination.canonicalPath) throw SecurityException("Entrada 7z inválida")
+                        if (entry.isDirectory) out.mkdirs() else {
+                            out.parentFile?.mkdirs()
+                            out.outputStream().buffered().use { output ->
+                                var read = sevenZ.read(buffer)
+                                while (read > 0) { output.write(buffer, 0, read); read = sevenZ.read(buffer) }
+                            }
+                        }
+                        entry = sevenZ.nextEntry
                     }
                 }
             } else throw IllegalArgumentException("Formato não suportado")
