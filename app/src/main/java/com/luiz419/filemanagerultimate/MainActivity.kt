@@ -173,7 +173,7 @@ fun FileManagerHome() {
     var settingsDialog by remember { mutableStateOf(false) }
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
     var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
-    var backgroundOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("background_opacity", 0.28f)) }
+    var backgroundOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("background_opacity", 0.72f)) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
     var archiveBrowsingFile by remember { mutableStateOf<File?>(null) }
@@ -283,7 +283,7 @@ fun FileManagerHome() {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = appDark.copy(alpha = 0.62f)) {
+            ModalDrawerSheet(drawerContainerColor = appDark.copy(alpha = 0.38f)) {
                 Text("File Manager Ultimate", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
                 NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
                 NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { coroutineScope.launch { drawerState.close() }; settingsDialog = true })
@@ -325,12 +325,12 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text("Terminal ROOT") }, onClick = { menuExpanded = false; rootTerminalOpen = true })
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = appDark.copy(alpha = 0.48f), titleContentColor = textBright, navigationIconContentColor = textBright, actionIconContentColor = textBright)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = appDark.copy(alpha = 0.32f), titleContentColor = textBright, navigationIconContentColor = textBright, actionIconContentColor = textBright)
             )
         },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FloatingActionButton(onClick = { if (uiSounds) playUiSound(context); newTxtName = "novo_arquivo.txt"; createTxtDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
+                FloatingActionButton(onClick = { if (uiSounds) playUiSound(context); newTxtName = "novo_arquivo.txt"; createTxtDialog = true }, containerColor = accentBlue.copy(alpha = 0.78f), contentColor = Color.Black) {
                     Icon(Icons.Default.Edit, contentDescription = "Criar arquivo de texto")
                 }
                 FloatingActionButton(onClick = { if (uiSounds) playUiSound(context); newFolderName = ""; createFolderDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
@@ -354,7 +354,7 @@ fun FileManagerHome() {
             }
             Column(Modifier.fillMaxSize()) {
             if (transferInProgress || transferLabel.isNotBlank()) {
-                Column(Modifier.fillMaxWidth().background(panelDark.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.fillMaxWidth().background(panelDark.copy(alpha = 0.32f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(transferLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = textBright)
                         if (transferInProgress) Text("$transferProgress%", color = accentBlue, style = MaterialTheme.typography.labelMedium)
@@ -782,7 +782,7 @@ fun FileManagerHome() {
                 }
                 if (backgroundUri != null) {
                     Text("Opacidade do fundo: ${(backgroundOpacity * 100).toInt()}%")
-                    Slider(value = backgroundOpacity, onValueChange = { backgroundOpacity = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("background_opacity", it).apply() }, valueRange = 0.08f..0.75f)
+                    Slider(value = backgroundOpacity, onValueChange = { backgroundOpacity = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("background_opacity", it).apply() }, valueRange = 0.15f..0.95f)
                 }
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
@@ -914,7 +914,7 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
 private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, fontScalePref: Float, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().background(if (selected) Color(0xFF243D52) else panelDark, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
+        Modifier.fillMaxWidth().background(if (selected) Color(0xFF243D52) else panelDark.copy(alpha = 0.42f), RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
