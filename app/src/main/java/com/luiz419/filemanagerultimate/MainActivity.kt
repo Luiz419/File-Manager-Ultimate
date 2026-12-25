@@ -426,8 +426,6 @@ fun FileManagerHome() {
         }
     }
 
-    }
-
 
     if (ftpControlOpen) {
         FtpControlDialog(onDismiss = { ftpControlOpen = false })
