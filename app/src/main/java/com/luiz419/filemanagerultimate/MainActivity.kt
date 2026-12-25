@@ -17,6 +17,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
+import android.widget.VideoView
+import android.media.MediaPlayer
+import android.graphics.BitmapFactory
+import android.view.ViewGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -101,7 +110,12 @@ fun FileManagerHome() {
     var renameTarget by remember { mutableStateOf<File?>(null) }
     var renameText by remember { mutableStateOf("") }
     var createFolderDialog by remember { mutableStateOf(false) }
+    var createTxtDialog by remember { mutableStateOf(false) }
+    var newTxtName by remember { mutableStateOf("novo_arquivo.txt") }
     var newFolderName by remember { mutableStateOf("") }
+    var viewerFile by remember { mutableStateOf<File?>(null) }
+    var viewMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("view_mode", "Lista") ?: "Lista") }
+    var fontScalePref by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("font_scale", 1f)) }
     var menuExpanded by remember { mutableStateOf(false) }
     val selectedFiles = remember { mutableStateListOf<File>() }
     val clipboardFiles = remember { mutableStateListOf<File>() }
@@ -249,6 +263,7 @@ fun FileManagerHome() {
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })
+                        DropdownMenuItem(text = { Text("Criar arquivo TXT") }, onClick = { menuExpanded = false; newTxtName = "novo_arquivo.txt"; createTxtDialog = true })
                         DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (mover)" else "Colar") }, onClick = { menuExpanded = false; startPaste() })
                         DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
@@ -349,10 +364,19 @@ fun FileManagerHome() {
                         FileRow(
                             file = file,
                             onOpen = {
+                                if (selectedFiles.isNotEmpty()) {
+                                    selectedFiles.clear()
+                                    Toast.makeText(context, "Seleção encerrada", Toast.LENGTH_SHORT).show()
+                                }
                                 if (file.isDirectory) {
                                     folderStack.add(currentFolder)
                                     currentFolder = file
                                     refreshKey++
+                                } else if (file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) {
+                                    editorFile = file
+                                    editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" }
+                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","mp4","mkv","webm","3gp","mp3","ogg","wav","m4a","flac")) {
+                                    viewerFile = file
                                 } else if (file.extension.equals("rar", true)) {
                                     extractRarFile(context, file, currentFolder) { message ->
                                         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -363,6 +387,7 @@ fun FileManagerHome() {
                             onRename = { renameTarget = file; renameText = file.name },
                             onEdit = { editorFile = file; editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" } },
                             selected = selectedFiles.contains(file),
+                            selectionMode = selectedFiles.isNotEmpty(),
                             onToggleSelection = { if (selectedFiles.contains(file)) selectedFiles.remove(file) else selectedFiles.add(file) },
                             compactRows = compactRows,
                             showFileSize = showFileSize,
@@ -400,6 +425,13 @@ fun FileManagerHome() {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lista compacta", modifier = Modifier.weight(1f)); Switch(checked = compactRows, onCheckedChange = { compactRows = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("compact_rows", it).apply() }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar tamanho dos arquivos", modifier = Modifier.weight(1f)); Switch(checked = showFileSize, onCheckedChange = { showFileSize = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_file_size", it).apply() }) }
+                Text("Modo de exibição")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Lista", "Compacta").forEach { mode -> FilterChip(selected = viewMode == mode, onClick = { viewMode = mode; compactRows = mode == "Compacta"; context.getSharedPreferences("fm_settings", 0).edit().putString("view_mode", mode).putBoolean("compact_rows", compactRows).apply() }, label = { Text(mode) }) }
+                }
+                Text("Tamanho do texto do editor")
+                Slider(value = fontScalePref, onValueChange = { fontScalePref = it }, valueRange = 0.8f..1.5f)
+                Text("${(fontScalePref * 100).toInt()}%")
                 Text("Tema atual: escuro • layout widescreen adaptável")
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
@@ -429,7 +461,34 @@ fun FileManagerHome() {
     }
 
     if (editorFile != null) {
-        AlertDialog(onDismissRequest = { editorFile = null }, title = { Text("Editar: ${editorFile?.name}") }, text = { OutlinedTextField(value = editorText, onValueChange = { editorText = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp), maxLines = 30) }, confirmButton = { TextButton(onClick = { try { editorFile?.writeText(editorText); Toast.makeText(context, "Arquivo salvo", Toast.LENGTH_SHORT).show(); refreshKey++ } catch (e: Exception) { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() }; editorFile = null }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { editorFile = null }) { Text("Cancelar") } })
+        Dialog(onDismissRequest = { editorFile = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Column(Modifier.fillMaxSize().background(appDark).padding(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(editorFile?.name ?: "Editor", modifier = Modifier.weight(1f), color = textBright, style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { editorFile = null }) { Text("Fechar") }
+                    Button(onClick = { try { editorFile?.writeText(editorText); Toast.makeText(context, "Arquivo salvo", Toast.LENGTH_SHORT).show(); refreshKey++ } catch (e: Exception) { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() } }) { Text("Salvar") }
+                }
+                OutlinedTextField(value = editorText, onValueChange = { editorText = it }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = Int.MAX_VALUE, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
+            }
+        }
+    }
+
+    if (viewerFile != null) {
+        MediaViewerDialog(file = viewerFile!!, onDismiss = { viewerFile = null })
+    }
+
+    if (createTxtDialog) {
+        AlertDialog(onDismissRequest = { createTxtDialog = false }, title = { Text("Criar arquivo TXT") },
+            text = { OutlinedTextField(value = newTxtName, onValueChange = { newTxtName = it }, label = { Text("Nome do arquivo") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = {
+                val name = newTxtName.trim().let { if (it.endsWith(".txt", true)) it else "$it.txt" }
+                val file = File(currentFolder, name)
+                val made = name.isNotBlank() && file.createNewFile()
+                if (made) { editorFile = file; editorText = "" }
+                Toast.makeText(context, if (made) "TXT criado" else "Não foi possível criar (já existe?)", Toast.LENGTH_SHORT).show()
+                createTxtDialog = false; refreshKey++
+            }) { Text("Criar e editar") } },
+            dismissButton = { TextButton(onClick = { createTxtDialog = false }) { Text("Cancelar") } })
     }
 
     if (createFolderDialog) {
@@ -453,10 +512,10 @@ fun FileManagerHome() {
 }
 
 @Composable
-private fun FileRow(file: File, selected: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
+private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().background(if (selected) Color(0xFF243D52) else panelDark, RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
+        Modifier.fillMaxWidth().background(if (selected) Color(0xFF243D52) else panelDark, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -465,8 +524,10 @@ private fun FileRow(file: File, selected: Boolean, onToggleSelection: () -> Unit
             tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue,
             modifier = Modifier.size(32.dp)
         )
-        Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
-        Spacer(Modifier.width(6.dp))
+        if (selectionMode || selected) {
+            Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
+            Spacer(Modifier.width(6.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(file.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             if (showFileSize) Text(if (file.isDirectory) "Pasta" else readableSize(file.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
