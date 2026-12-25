@@ -1098,7 +1098,7 @@ private fun playUiSound(context: android.content.Context, event: String = "click
                 "extract" -> { tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70); Thread.sleep(65); tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70) }
                 "compress" -> { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 65); Thread.sleep(50); tone?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
                 "exit" -> tone?.startTone(ToneGenerator.TONE_PROP_NACK, 60)
-                else -> tone?.startTone(ToneGenerator.TONE_PROP_CLICK, 45)
+                else -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 45)
             }
         } catch (_: Exception) {} finally { try { tone?.release() } catch (_: Exception) {} }
     }.start()
