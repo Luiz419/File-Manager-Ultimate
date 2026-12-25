@@ -401,6 +401,7 @@ fun FileManagerHome() {
                             onToggleSelection = { if (selectedFiles.contains(file)) selectedFiles.remove(file) else selectedFiles.add(file) },
                             compactRows = compactRows,
                             showFileSize = showFileSize,
+                            fontScalePref = fontScalePref,
                             onCopy = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = false; transferLabel = "Copiado: ${file.name}" },
                             onCut = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = true; transferLabel = "Recortado: ${file.name}" },
                             onZip = { val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
@@ -571,7 +572,7 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
+private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, fontScalePref: Float, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(if (selected) Color(0xFF243D52) else panelDark, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
