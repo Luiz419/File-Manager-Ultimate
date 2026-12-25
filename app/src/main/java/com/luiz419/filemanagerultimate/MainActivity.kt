@@ -480,9 +480,11 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                                     if (!ftp.login(remoteUser, remotePassword)) throw IllegalStateException("Login recusado")
                                     ftp.enterLocalPassiveMode()
                                     ftp.setFileType(org.apache.commons.net.ftp.FTP.BINARY_FILE_TYPE)
-                                    val entries = ftp.listFiles().joinToString("\\n") { item -> (if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name }
+                                    val entries: String = ftp.listFiles()
+                                        .map { item -> (if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name }
+                                        .joinToString(separator = "\n")
                                     ftp.logout()
-                                    "Conectado em " + host + ":" + p + "\\n" + entries.ifBlank { "(pasta vazia)" }
+                                    "Conectado em $host:$p\n${if (entries.isEmpty()) "(pasta vazia)" else entries}"
                                 }
                             } catch (e: Exception) { "Erro FTP: " + e.message }
                             context.mainExecutor.execute { resultText = message }
