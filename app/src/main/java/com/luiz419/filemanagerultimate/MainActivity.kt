@@ -433,6 +433,9 @@ fun FileManagerHome() {
 
     if (archiveBrowsingFile != null) {
         val archive = archiveBrowsingFile!!
+        var entryMenu by remember { mutableStateOf<String?>(null) }
+        var destinationDialogEntry by remember { mutableStateOf<String?>(null) }
+        var destinationPath by remember { mutableStateOf(currentFolder.absolutePath) }
         val zipEntries = remember(archive, archiveBrowsingPath) {
             try {
                 java.util.zip.ZipFile(archive).use { zip ->
@@ -452,70 +455,104 @@ fun FileManagerHome() {
         AlertDialog(
             onDismissRequest = { archiveBrowsingFile = null },
             title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (archiveBrowsingPath.isNotEmpty()) {
-                        TextButton(onClick = {
-                            val parent = archiveBrowsingPath.substringBeforeLast('/', "")
-                            archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/"
-                        }) { Text("←") }
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (archiveBrowsingPath.isNotEmpty()) {
+                            TextButton(onClick = {
+                                val parent = archiveBrowsingPath.substringBeforeLast('/', "")
+                                archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/"
+                            }) { Text("← Voltar") }
+                        }
+                        Text(archive.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(
-                        archive.name + if (archiveBrowsingPath.isEmpty()) "" else " • /$archiveBrowsingPath",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text("/" + archiveBrowsingPath, style = MaterialTheme.typography.labelSmall, color = Color(0xFF9EADB9))
                 }
             },
             text = {
-                Column(Modifier.heightIn(max = 450.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     if (zipEntries.isEmpty()) {
-                        Text("Pasta vazia")
+                        Text("Esta pasta está vazia", modifier = Modifier.padding(12.dp))
                     } else {
                         zipEntries.forEach { (kind, name) ->
+                            val entryPath = archiveBrowsingPath + name + if (kind == "DIR") "/" else ""
+                            var itemMenuExpanded by remember(entryPath) { mutableStateOf(false) }
                             Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    if (kind == "DIR") {
-                                        archiveBrowsingPath += "$name/"
-                                    } else {
-                                        Thread {
-                                            try {
-                                                java.util.zip.ZipFile(archive).use { zip ->
-                                                    val entry = zip.getEntry(archiveBrowsingPath + name)
-                                                        ?: error("Entrada não encontrada")
-                                                    val outputFile = File(currentFolder, name)
-                                                    zip.getInputStream(entry).use { input ->
-                                                        outputFile.outputStream().use { output -> input.copyTo(output) }
-                                                    }
-                                                }
-                                                context.mainExecutor.execute {
-                                                    Toast.makeText(context, "Extraído: $name", Toast.LENGTH_SHORT).show()
-                                                    refreshKey++
-                                                }
-                                            } catch (e: Exception) {
-                                                context.mainExecutor.execute {
-                                                    Toast.makeText(context, "Falha: ${e.message}", Toast.LENGTH_LONG).show()
-                                                }
-                                            }
-                                        }.start()
-                                    }
-                                }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth().padding(vertical = 2.dp).background(panelDark, RoundedCornerShape(8.dp)).padding(start = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    if (kind == "DIR") Icons.Default.Folder else Icons.Default.InsertDriveFile,
-                                    contentDescription = null,
-                                    tint = accentBlue
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(
+                                    Modifier.weight(1f).clickable {
+                                        if (kind == "DIR") {
+                                            archiveBrowsingPath = entryPath
+                                        } else {
+                                            Thread {
+                                                try {
+                                                    val extracted = File(context.cacheDir, "archive_preview_" + name)
+                                                    java.util.zip.ZipFile(archive).use { zip ->
+                                                        val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                        zip.getInputStream(entry).use { input -> extracted.outputStream().use { output -> input.copyTo(output) } }
+                                                    }
+                                                    context.mainExecutor.execute { openFile(context, extracted) }
+                                                } catch (e: Exception) {
+                                                    context.mainExecutor.execute { Toast.makeText(context, "Não foi possível abrir: ${e.message}", Toast.LENGTH_LONG).show() }
+                                                }
+                                            }.start()
+                                        }
+                                    }.padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(if (kind == "DIR") Icons.Default.Folder else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (kind == "DIR") Color(0xFFFFC857) else accentBlue)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = textBright)
+                                    Text("Abrir", color = accentBlue, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp))
+                                }
+                                Box {
+                                    IconButton(onClick = { itemMenuExpanded = true }) {
+                                        Icon(Icons.Default.MoreVert, contentDescription = "Ações para $name", tint = accentBlue)
+                                    }
+                                    DropdownMenu(expanded = itemMenuExpanded, onDismissRequest = { itemMenuExpanded = false }) {
+                                        DropdownMenuItem(text = { Text("Abrir") }, onClick = {
+                                            itemMenuExpanded = false
+                                            if (kind == "DIR") archiveBrowsingPath = entryPath
+                                            else Thread {
+                                                try {
+                                                    val extracted = File(context.cacheDir, "archive_preview_" + name)
+                                                    java.util.zip.ZipFile(archive).use { zip ->
+                                                        val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                        zip.getInputStream(entry).use { input -> extracted.outputStream().use { output -> input.copyTo(output) } }
+                                                    }
+                                                    context.mainExecutor.execute { openFile(context, extracted) }
+                                                } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao abrir: ${e.message}", Toast.LENGTH_LONG).show() } }
+                                            }.start()
+                                        })
+                                        if (kind == "FILE") {
+                                            DropdownMenuItem(text = { Text("Extrair / copiar para pasta atual") }, onClick = {
+                                                itemMenuExpanded = false
+                                                Thread {
+                                                    try {
+                                                        val target = File(currentFolder, name)
+                                                        java.util.zip.ZipFile(archive).use { zip ->
+                                                            val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                            zip.getInputStream(entry).use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                                                        }
+                                                        context.mainExecutor.execute { Toast.makeText(context, "Copiado para ${currentFolder.name}/$name", Toast.LENGTH_SHORT).show(); refreshKey++ }
+                                                    } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao copiar: ${e.message}", Toast.LENGTH_LONG).show() } }
+                                                }.start()
+                                            })
+                                            DropdownMenuItem(text = { Text("Extrair para…") }, onClick = {
+                                                itemMenuExpanded = false
+                                                destinationPath = currentFolder.absolutePath
+                                                destinationDialogEntry = archiveBrowsingPath + name
+                                            })
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { archiveBrowsingFile = null }) { Text("Fechar") }
-            },
+            confirmButton = { TextButton(onClick = { archiveBrowsingFile = null }) { Text("Fechar") } },
             dismissButton = {
                 TextButton(onClick = {
                     val destination = File(currentFolder, archive.nameWithoutExtension)
@@ -523,20 +560,39 @@ fun FileManagerHome() {
                     Thread {
                         try {
                             unzipFile(archive, destination)
-                            context.mainExecutor.execute {
-                                Toast.makeText(context, "Extraído para ${destination.name}", Toast.LENGTH_LONG).show()
-                                refreshKey++
-                            }
-                        } catch (e: Exception) {
-                            context.mainExecutor.execute {
-                                Toast.makeText(context, "Falha: ${e.message}", Toast.LENGTH_LONG).show()
-                            }
-                        }
+                            context.mainExecutor.execute { Toast.makeText(context, "Extraído para ${destination.name}", Toast.LENGTH_LONG).show(); refreshKey++ }
+                        } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha: ${e.message}", Toast.LENGTH_LONG).show() } }
                     }.start()
                     archiveBrowsingFile = null
                 }) { Text("Extrair tudo") }
             }
         )
+        if (destinationDialogEntry != null) {
+            AlertDialog(
+                onDismissRequest = { destinationDialogEntry = null },
+                title = { Text("Extrair item para…") },
+                text = { OutlinedTextField(value = destinationPath, onValueChange = { destinationPath = it }, label = { Text("Pasta de destino") }, singleLine = true) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val entryPath = destinationDialogEntry!!
+                        val destination = File(destinationPath, entryPath.substringAfterLast('/'))
+                        Thread {
+                            try {
+                                val parent = destination.parentFile ?: error("Destino inválido")
+                                if (!parent.exists() && !parent.mkdirs()) error("Não foi possível criar a pasta")
+                                java.util.zip.ZipFile(archive).use { zip ->
+                                    val entry = zip.getEntry(entryPath) ?: error("Entrada não encontrada")
+                                    zip.getInputStream(entry).use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+                                }
+                                context.mainExecutor.execute { Toast.makeText(context, "Extraído para ${destination.absolutePath}", Toast.LENGTH_LONG).show(); refreshKey++ }
+                            } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha: ${e.message}", Toast.LENGTH_LONG).show() } }
+                        }.start()
+                        destinationDialogEntry = null
+                    }) { Text("Extrair") }
+                },
+                dismissButton = { TextButton(onClick = { destinationDialogEntry = null }) { Text("Cancelar") } }
+            )
+        }
     }
 
     if (settingsDialog) {
