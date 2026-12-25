@@ -643,7 +643,7 @@ fun FileManagerHome() {
                 }
             },
             text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     if (zipEntries.isEmpty()) {
                         Text("Esta pasta está vazia", modifier = Modifier.padding(12.dp))
                     } else {
