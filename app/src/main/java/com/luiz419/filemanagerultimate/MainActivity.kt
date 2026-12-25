@@ -63,11 +63,11 @@ fun FileManagerHome() {
                     destination.mkdirs()
                     Junrar.extract(tempRar, destination)
                     tempRar.delete()
-                    runOnUiThread {
+                    context.mainExecutor.execute {
                         Toast.makeText(context, "RAR extraído para: ${destination.absolutePath}", Toast.LENGTH_LONG).show()
                     }
                 } catch (e: Exception) {
-                    runOnUiThread {
+                    context.mainExecutor.execute {
                         Toast.makeText(context, "Falha ao extrair RAR: ${e.message}", Toast.LENGTH_LONG).show()
                     }
                 }
