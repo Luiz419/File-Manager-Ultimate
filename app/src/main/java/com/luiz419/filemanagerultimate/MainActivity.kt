@@ -103,8 +103,14 @@ fun FileManagerHome() {
     var createFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
-    var clipboardFile by remember { mutableStateOf<File?>(null) }
+    val selectedFiles = remember { mutableStateListOf<File>() }
+    val clipboardFiles = remember { mutableStateListOf<File>() }
     var clipboardCut by remember { mutableStateOf(false) }
+    var transferInProgress by remember { mutableStateOf(false) }
+    var transferProgress by remember { mutableIntStateOf(0) }
+    var transferLabel by remember { mutableStateOf("") }
+    var compactRows by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("compact_rows", false)) }
+    var showFileSize by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("show_file_size", true)) }
     var editorFile by remember { mutableStateOf<File?>(null) }
     var editorText by remember { mutableStateOf("") }
     var rootOutput by remember { mutableStateOf("") }
@@ -114,6 +120,36 @@ fun FileManagerHome() {
     var settingsDialog by remember { mutableStateOf(false) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
+
+    fun startPaste() {
+        if (transferInProgress || clipboardFiles.isEmpty()) return
+        val sources = clipboardFiles.toList()
+        val isCut = clipboardCut
+        transferInProgress = true
+        transferProgress = 0
+        transferLabel = if (isCut) "Movendo ${sources.size} item(ns)…" else "Copiando ${sources.size} item(ns)…"
+        Thread {
+            var completed = 0L
+            val total = sources.sumOf { calculateTotalBytes(it) }.coerceAtLeast(1L)
+            var successCount = 0
+            sources.forEach { source ->
+                val ok = pasteFileWithProgress(source, currentFolder, isCut, { copiedBytes ->
+                    val percent = ((completed + copiedBytes) * 100L / total).toInt().coerceIn(0, 100)
+                    context.mainExecutor.execute { transferProgress = percent }
+                })
+                if (ok) successCount++
+                completed += calculateTotalBytes(source)
+            }
+            context.mainExecutor.execute {
+                transferInProgress = false
+                transferProgress = 100
+                transferLabel = "Concluído: $successCount/${sources.size} item(ns)"
+                if (isCut && successCount == sources.size) clipboardFiles.clear()
+                Toast.makeText(context, transferLabel, Toast.LENGTH_LONG).show()
+                refreshKey++
+            }
+        }.start()
+    }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -213,7 +249,7 @@ fun FileManagerHome() {
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })
-                        DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (recortado)" else "Colar") }, onClick = { menuExpanded = false; clipboardFile?.let { src -> val ok = pasteFile(src, currentFolder, clipboardCut); Toast.makeText(context, if (ok) "Colado com sucesso" else "Falha ao colar", Toast.LENGTH_SHORT).show(); if (ok && clipboardCut) clipboardFile = null; refreshKey++ } })
+                        DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (mover)" else "Colar") }, onClick = { menuExpanded = false; startPaste() })
                         DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
                         DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; settingsDialog = true })
@@ -231,6 +267,16 @@ fun FileManagerHome() {
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (transferInProgress || transferLabel.isNotBlank()) {
+                Column(Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(transferLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = textBright)
+                        if (transferInProgress) Text("$transferProgress%", color = accentBlue, style = MaterialTheme.typography.labelMedium)
+                        else TextButton(onClick = { transferLabel = "" }) { Text("Fechar") }
+                    }
+                    LinearProgressIndicator(progress = { transferProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+            }
             if (showSearch) {
                 OutlinedTextField(
                     value = searchText,
@@ -260,6 +306,19 @@ fun FileManagerHome() {
                 )
                 Spacer(Modifier.weight(1f))
                 Text("${listedFiles.size} itens", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+            }
+            if (selectedFiles.isNotEmpty() || clipboardFiles.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (selectedFiles.isNotEmpty()) {
+                        Text("${selectedFiles.size} selecionado(s)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                        TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = false; selectedFiles.clear(); transferLabel = "Copiado para a área de transferência" }) { Text("Copiar") }
+                        TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = true; selectedFiles.clear(); transferLabel = "Recortado para mover" }) { Text("Recortar") }
+                        TextButton(onClick = { selectedFiles.clear() }) { Text("Limpar") }
+                    } else {
+                        Text("${clipboardFiles.size} item(ns) na área • ${if (clipboardCut) "mover" else "copiar"}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (clipboardFiles.isNotEmpty()) Button(enabled = !transferInProgress, onClick = { startPaste() }) { Text("Colar aqui") }
+                }
             }
 
             if (!allFilesAccess) {
@@ -303,8 +362,12 @@ fun FileManagerHome() {
                             },
                             onRename = { renameTarget = file; renameText = file.name },
                             onEdit = { editorFile = file; editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" } },
-                            onCopy = { clipboardFile = file; clipboardCut = false; Toast.makeText(context, "Copiado: ${file.name}", Toast.LENGTH_SHORT).show() },
-                            onCut = { clipboardFile = file; clipboardCut = true; Toast.makeText(context, "Recortado: ${file.name}", Toast.LENGTH_SHORT).show() },
+                            selected = selectedFiles.contains(file),
+                            onToggleSelection = { if (selectedFiles.contains(file)) selectedFiles.remove(file) else selectedFiles.add(file) },
+                            compactRows = compactRows,
+                            showFileSize = showFileSize,
+                            onCopy = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = false; transferLabel = "Copiado: ${file.name}" },
+                            onCut = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = true; transferLabel = "Recortado: ${file.name}" },
                             onZip = { val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
                             onDelete = {
                                 val deleted = file.deleteRecursively()
@@ -335,6 +398,8 @@ fun FileManagerHome() {
         AlertDialog(onDismissRequest = { settingsDialog = false }, title = { Text("Configurações") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Lista compacta", modifier = Modifier.weight(1f)); Switch(checked = compactRows, onCheckedChange = { compactRows = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("compact_rows", it).apply() }) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar tamanho dos arquivos", modifier = Modifier.weight(1f)); Switch(checked = showFileSize, onCheckedChange = { showFileSize = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_file_size", it).apply() }) }
                 Text("Tema atual: escuro • layout widescreen adaptável")
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
@@ -388,10 +453,10 @@ fun FileManagerHome() {
 }
 
 @Composable
-private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
+private fun FileRow(file: File, selected: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().background(panelDark, RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(if (selected) Color(0xFF243D52) else panelDark, RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -400,10 +465,11 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
             tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue,
             modifier = Modifier.size(32.dp)
         )
-        Spacer(Modifier.width(12.dp))
+        Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
+        Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
             Text(file.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Text(if (file.isDirectory) "Pasta" else readableSize(file.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+            if (showFileSize) Text(if (file.isDirectory) "Pasta" else readableSize(file.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
         }
         IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ações", tint = Color(0xFF9EADB9)) }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
