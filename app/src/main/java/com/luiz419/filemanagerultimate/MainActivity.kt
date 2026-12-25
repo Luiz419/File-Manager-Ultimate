@@ -15,6 +15,15 @@ import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -284,6 +293,12 @@ fun FileManagerHome() {
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = appDark.copy(alpha = 0.38f)) {
+                AnimatedVisibility(
+                    visible = drawerState.isOpen,
+                    enter = fadeIn() + slideInHorizontally(initialOffsetX = { -it / 8 }),
+                    exit = fadeOut() + slideOutHorizontally(targetOffsetX = { -it / 8 })
+                ) {
+                Column {
                 Text("File Manager Ultimate", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
                 NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
                 NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { coroutineScope.launch { drawerState.close() }; settingsDialog = true })
@@ -293,6 +308,8 @@ fun FileManagerHome() {
                 Text(ftpInfo, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = Color(0xFF9EADB9))
                 NavigationDrawerItem(label = { Text("FTP • servidor e conexões") }, selected = false, icon = { Icon(Icons.Default.Wifi, null) }, onClick = { coroutineScope.launch { drawerState.close() }; ftpControlOpen = true })
                 NavigationDrawerItem(label = { Text("Permissão de armazenamento") }, selected = false, icon = { Icon(Icons.Default.Storage, null) }, onClick = { coroutineScope.launch { drawerState.close() }; requestStorageAccess() })
+                }
+                }
             }
         }
     ) {
@@ -755,6 +772,11 @@ fun FileManagerHome() {
 
     if (settingsDialog) {
         AlertDialog(onDismissRequest = { settingsDialog = false }, title = { Text("Configurações") }, text = {
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 6 }) + expandVertically(),
+                exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 6 }) + shrinkVertically()
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lista compacta", modifier = Modifier.weight(1f)); Switch(checked = compactRows, onCheckedChange = { compactRows = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("compact_rows", it).apply() }) }
@@ -786,6 +808,7 @@ fun FileManagerHome() {
                 }
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
+            }
             }
         }, confirmButton = { TextButton(onClick = { settingsDialog = false }) { Text("Fechar") } })
     }
