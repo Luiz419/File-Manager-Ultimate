@@ -1090,7 +1090,7 @@ private fun performFtpAction(host: String, port: Int?, user: String, password: S
 private fun playUiSound(context: android.content.Context, event: String = "click") {
     if (!context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) return
     Thread {
-        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 45) } catch (_: Exception) { null }
+        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 90) } catch (_: Exception) { null }
         try {
             when (event) {
                 "select" -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 55)
@@ -1106,7 +1106,7 @@ private fun playUiSound(context: android.content.Context, event: String = "click
 
 private fun playStartupSound(context: android.content.Context) {
     Thread {
-        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 55) } catch (_: Exception) { null }
+        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 95) } catch (_: Exception) { null }
         try {
             // Original console-style startup melody; not the Xbox 360 recording.
             val notes = listOf(140, 150, 210, 300)
