@@ -32,5 +32,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.github.junrar:junrar:8.1.2")
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
