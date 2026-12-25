@@ -754,6 +754,7 @@ fun FileManagerHome() {
     }
 }
 }
+}
 
 @Composable
 private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
