@@ -182,6 +182,7 @@ fun FileManagerHome() {
     var settingsDialog by remember { mutableStateOf(false) }
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
     var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
+    var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)) }
     var backgroundOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("background_opacity", 0.72f)) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
@@ -398,6 +399,7 @@ fun FileManagerHome() {
                     color = accentBlue,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.clickable {
+                        playUiSound(context, "back")
                         if (folderStack.isNotEmpty()) {
                             currentFolder = folderStack.removeAt(folderStack.lastIndex)
                             refreshKey++
@@ -797,6 +799,16 @@ fun FileManagerHome() {
                     Text("Sons da interface", modifier = Modifier.weight(1f))
                     Switch(checked = uiSounds, onCheckedChange = { uiSounds = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("ui_sounds", it).apply() })
                 }
+                Text("Volume dos sons: ${(soundVolume * 100).toInt()}%")
+                Slider(
+                    value = soundVolume,
+                    onValueChange = {
+                        soundVolume = it
+                        context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", it).apply()
+                    },
+                    valueRange = 0f..1f
+                )
+                Text("Use o controle para diminuir ou aumentar o volume dos efeitos.")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Imagem de fundo", modifier = Modifier.weight(1f))
                     TextButton(onClick = { backgroundPicker.launch(arrayOf("image/*")) }) { Text("Escolher") }
@@ -1114,6 +1126,8 @@ private fun playUiSound(context: android.content.Context, event: String = "click
     if (!context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) return
     try {
         val player = MediaPlayer.create(context, R.raw.click) ?: return
+        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)
+        player.setVolume(volume, volume)
         player.setOnCompletionListener { mp -> mp.release() }
         player.setOnErrorListener { mp, _, _ -> mp.release(); true }
         player.start()
@@ -1125,6 +1139,8 @@ private fun playStartupSound(context: android.content.Context) {
         !context.getSharedPreferences("fm_settings", 0).getBoolean("startup_sound", true)) return
     try {
         val player = MediaPlayer.create(context, R.raw.startup) ?: return
+        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)
+        player.setVolume(volume, volume)
         player.setOnCompletionListener { mp -> mp.release() }
         player.setOnErrorListener { mp, _, _ -> mp.release(); true }
         player.start()
