@@ -170,7 +170,7 @@ fun FileManagerHome() {
     val coroutineScope = rememberCoroutineScope()
     var settingsDialog by remember { mutableStateOf(false) }
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
-    var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)))
+    var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
     var backgroundOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("background_opacity", 0.28f)) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
