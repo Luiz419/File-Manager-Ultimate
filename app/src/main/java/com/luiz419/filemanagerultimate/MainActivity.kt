@@ -82,7 +82,9 @@ fun FileManagerHome() {
     var renameText by remember { mutableStateOf("") }
     var createFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
-    var menuExpanded by remember { mutableStateOf(false) }\n    var clipboardFile by remember { mutableStateOf<File?>(null) }\n    var clipboardCut by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var clipboardFile by remember { mutableStateOf<File?>(null) }
+    var clipboardCut by remember { mutableStateOf(false) }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -169,7 +171,8 @@ fun FileManagerHome() {
                     }
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })\n                        DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (recortado)" else "Colar") }, onClick = { menuExpanded = false; clipboardFile?.let { src -> val ok = pasteFile(src, currentFolder, clipboardCut); Toast.makeText(context, if (ok) "Colado com sucesso" else "Falha ao colar", Toast.LENGTH_SHORT).show(); if (ok && clipboardCut) clipboardFile = null; refreshKey++ } })
+                        DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })
+                        DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (recortado)" else "Colar") }, onClick = { menuExpanded = false; clipboardFile?.let { src -> val ok = pasteFile(src, currentFolder, clipboardCut); Toast.makeText(context, if (ok) "Colado com sucesso" else "Falha ao colar", Toast.LENGTH_SHORT).show(); if (ok && clipboardCut) clipboardFile = null; refreshKey++ } })
                         DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
                     }
@@ -254,7 +257,10 @@ fun FileManagerHome() {
                                     }
                                 } else openFile(context, file)
                             },
-                            onRename = { renameTarget = file; renameText = file.name },\n                            onCopy = { clipboardFile = file; clipboardCut = false; Toast.makeText(context, "Copiado: ${file.name}", Toast.LENGTH_SHORT).show() },\n                            onCut = { clipboardFile = file; clipboardCut = true; Toast.makeText(context, "Recortado: ${file.name}", Toast.LENGTH_SHORT).show() },\n                            onZip = { val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
+                            onRename = { renameTarget = file; renameText = file.name },
+                            onCopy = { clipboardFile = file; clipboardCut = false; Toast.makeText(context, "Copiado: ${file.name}", Toast.LENGTH_SHORT).show() },
+                            onCut = { clipboardFile = file; clipboardCut = true; Toast.makeText(context, "Recortado: ${file.name}", Toast.LENGTH_SHORT).show() },
+                            onZip = { val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
                             onDelete = {
                                 val deleted = file.deleteRecursively()
                                 Toast.makeText(context, if (deleted) "Item excluído" else "Não foi possível excluir", Toast.LENGTH_SHORT).show()
@@ -346,7 +352,10 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
 private fun hasAllFilesAccess(): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
 
-private fun extractRarFile(context: android.content.Context, rar: File, currentFolder: File, callback: (String) -> Unit) {\n    if (rar.extension.equals("zip", true)) {\n        Thread { try { unzipFile(rar, currentFolder); context.mainExecutor.execute { callback("ZIP extraído aqui") } } catch (e: Exception) { context.mainExecutor.execute { callback("Erro ZIP: ${e.message}") } } }.start(); return\n    }
+private fun extractRarFile(context: android.content.Context, rar: File, currentFolder: File, callback: (String) -> Unit) {
+    if (rar.extension.equals("zip", true)) {
+        Thread { try { unzipFile(rar, currentFolder); context.mainExecutor.execute { callback("ZIP extraído aqui") } } catch (e: Exception) { context.mainExecutor.execute { callback("Erro ZIP: ${e.message}") } } }.start(); return
+    }
     Thread {
         try {
             val destination = File(currentFolder, rar.nameWithoutExtension)
