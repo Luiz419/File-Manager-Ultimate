@@ -79,7 +79,9 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        setContent { val prefs = getSharedPreferences("fm_settings", 0); applyColorTheme(prefs.getString("color_theme", "Azul") ?: "Azul"); FileManagerTheme { FileManagerHome() } }
+        val prefs = getSharedPreferences("fm_settings", 0)
+        if (prefs.getBoolean("ui_sounds", true) && prefs.getBoolean("startup_sound", true)) playStartupSound(this)
+        setContent { applyColorTheme(prefs.getString("color_theme", "Azul") ?: "Azul"); FileManagerTheme { FileManagerHome() } }
     }
 }
 
@@ -433,6 +435,7 @@ fun FileManagerHome() {
                         FileRow(
                             file = file,
                             onOpen = {
+                                playUiSound(context, "enter")
                                 if (selectedFiles.isNotEmpty()) {
                                     selectedFiles.clear()
                                     Toast.makeText(context, "Seleção encerrada", Toast.LENGTH_SHORT).show()
@@ -454,19 +457,20 @@ fun FileManagerHome() {
                             onEdit = { editorFile = file; editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" } },
                             selected = selectedFiles.contains(file),
                             selectionMode = selectedFiles.isNotEmpty(),
-                            onToggleSelection = { if (selectedFiles.contains(file)) selectedFiles.remove(file) else selectedFiles.add(file) },
+                            onToggleSelection = { playUiSound(context, "select"); if (selectedFiles.contains(file)) selectedFiles.remove(file) else selectedFiles.add(file) },
                             compactRows = compactRows,
                             showFileSize = showFileSize,
                             fontScalePref = fontScalePref,
                             onCopy = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = false; transferLabel = "Copiado: ${file.name}" },
                             onCut = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = true; transferLabel = "Recortado: ${file.name}" },
-                            onZip = { val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
+                            onZip = { playUiSound(context, "compress"); val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
                             onDelete = {
                                 val deleted = file.deleteRecursively()
                                 Toast.makeText(context, if (deleted) "Item excluído" else "Não foi possível excluir", Toast.LENGTH_SHORT).show()
                                 refreshKey++
                             },
                             onExtract = {
+                                playUiSound(context, "extract")
                                 extractRarFile(context, file, currentFolder) { message ->
                                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                     refreshKey++
@@ -491,7 +495,7 @@ fun FileManagerHome() {
             Column(Modifier.fillMaxSize().background(appDark).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("RAR • ${browseFolder.name}", color = textBright, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = { rarBrowseRoot = null; rarBrowseCurrent = null }) { Text("Fechar") }
+                    TextButton(onClick = { playUiSound(context, "exit"); rarBrowseRoot = null; rarBrowseCurrent = null }) { Text("Fechar") }
                 }
                 Text(browseFolder.absolutePath, color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -706,7 +710,7 @@ fun FileManagerHome() {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { archiveBrowsingFile = null }) { Text("Fechar") } },
+            confirmButton = { TextButton(onClick = { playUiSound(context, "exit"); archiveBrowsingFile = null }) { Text("Fechar") } },
             dismissButton = {
                 TextButton(onClick = {
                     val destination = File(currentFolder, archive.nameWithoutExtension)
@@ -812,7 +816,7 @@ fun FileManagerHome() {
             Column(Modifier.fillMaxSize().background(appDark).padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(editorFile?.name ?: "Editor", modifier = Modifier.weight(1f), color = textBright, style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { editorFile = null }) { Text("Fechar") }
+                    TextButton(onClick = { playUiSound(context, "exit"); editorFile = null }) { Text("Fechar") }
                     Button(onClick = { try { editorFile?.writeText(editorText); Toast.makeText(context, "Arquivo salvo", Toast.LENGTH_SHORT).show(); refreshKey++ } catch (e: Exception) { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() } }) { Text("Salvar") }
                 }
                 OutlinedTextField(value = editorText, onValueChange = { editorText = it }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = Int.MAX_VALUE, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
@@ -1083,12 +1087,33 @@ private fun performFtpAction(host: String, port: Int?, user: String, password: S
     finally { try { if (ftp.isConnected) { ftp.logout(); ftp.disconnect() } } catch (_: Exception) {} }
 }
 
-private fun playUiSound(context: android.content.Context) {
-    try {
-        val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 35)
-        tone.startTone(ToneGenerator.TONE_PROP_ACK, 70)
-        tone.release()
-    } catch (_: Exception) {}
+private fun playUiSound(context: android.content.Context, event: String = "click") {
+    if (!context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) return
+    Thread {
+        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 45) } catch (_: Exception) { null }
+        try {
+            when (event) {
+                "select" -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 55)
+                "enter" -> { tone?.startTone(ToneGenerator.TONE_PROP_ACK, 65); Thread.sleep(35); tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 50) }
+                "extract" -> { tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70); Thread.sleep(65); tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70) }
+                "compress" -> { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 65); Thread.sleep(50); tone?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
+                "exit" -> tone?.startTone(ToneGenerator.TONE_PROP_NACK, 60)
+                else -> tone?.startTone(ToneGenerator.TONE_PROP_CLICK, 45)
+            }
+        } catch (_: Exception) {} finally { try { tone?.release() } catch (_: Exception) {} }
+    }.start()
+}
+
+private fun playStartupSound(context: android.content.Context) {
+    Thread {
+        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 55) } catch (_: Exception) { null }
+        try {
+            // Original console-style startup melody; not the Xbox 360 recording.
+            val notes = listOf(140, 150, 210, 300)
+            notes.forEach { duration -> tone?.startTone(ToneGenerator.TONE_DTMF_1, duration); Thread.sleep((duration + 35).toLong()) }
+            tone?.startTone(ToneGenerator.TONE_PROP_ACK, 180)
+        } catch (_: Exception) {} finally { try { tone?.release() } catch (_: Exception) {} }
+    }.start()
 }
 
 private fun getLocalFtpIp(): String {
