@@ -1,157 +1,290 @@
 package com.luiz419.filemanagerultimate
 
+import android.Manifest
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.documentfile.provider.DocumentFile
+import androidx.core.content.FileProvider
 import com.github.junrar.Junrar
 import java.io.File
-import android.os.Bundle
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { FileManagerHome() } }
+        setContent { FileManagerTheme { FileManagerHome() } }
     }
+}
+
+private val appDark = Color(0xFF101820)
+private val panelDark = Color(0xFF1B2632)
+private val accentBlue = Color(0xFF42A5F5)
+private val textBright = Color(0xFFEAF2F8)
+
+@Composable
+fun FileManagerTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = accentBlue,
+            secondary = Color(0xFF80CBC4),
+            background = appDark,
+            surface = panelDark,
+            onBackground = textBright,
+            onSurface = textBright
+        ),
+        content = content
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileManagerHome() {
     val context = LocalContext.current
-    var currentFolder by remember { mutableStateOf<DocumentFile?>(null) }
-    val folderStack = remember { mutableStateListOf<DocumentFile>() }
-    var renameTarget by remember { mutableStateOf<DocumentFile?>(null) }
-    var renameText by remember { mutableStateOf("") }
+    val activity = context as ComponentActivity
+    var currentFolder by remember { mutableStateOf(Environment.getExternalStorageDirectory()) }
+    val folderStack = remember { mutableStateListOf<File>() }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var allFilesAccess by remember { mutableStateOf(hasAllFilesAccess()) }
+    var searchText by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<File?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var createFolderDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var menuExpanded by remember { mutableStateOf(false) }
 
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            } catch (_: SecurityException) { }
-            currentFolder = DocumentFile.fromTreeUri(context, uri)
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        allFilesAccess = hasAllFilesAccess()
+        if (!allFilesAccess) Toast.makeText(context, "Permita o acesso ao armazenamento para navegar pelos arquivos.", Toast.LENGTH_LONG).show()
+    }
+
+    val allFilesAccessLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        allFilesAccess = hasAllFilesAccess()
+        if (allFilesAccess) {
+            currentFolder = Environment.getExternalStorageDirectory()
             folderStack.clear()
             refreshKey++
         }
     }
 
+    fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                    data = Uri.parse("package:" + context.packageName)
+                }
+                allFilesAccessLauncher.launch(intent)
+            } catch (_: Exception) {
+                allFilesAccessLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            storagePermissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        }
+    }
+
     val rarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            Toast.makeText(context, "Extraindo arquivo RAR…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Importando RAR para extração…", Toast.LENGTH_SHORT).show()
             Thread {
                 try {
-                    val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Não foi possível abrir o RAR")
-                    val tempRar = File(context.cacheDir, "selected_archive.rar")
-                    input.use { source -> tempRar.outputStream().use { target -> source.copyTo(target) } }
-                    val destination = File(context.getExternalFilesDir(null), "Arquivos extraídos")
+                    val input = context.contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o arquivo")
+                    val temp = File(context.cacheDir, "import_archive.rar")
+                    input.use { source -> temp.outputStream().use { target -> source.copyTo(target) } }
+                    val destination = File(currentFolder, temp.nameWithoutExtension + "_extraido")
                     destination.mkdirs()
-                    Junrar.extract(tempRar, destination)
-                    tempRar.delete()
+                    Junrar.extract(temp, destination)
+                    temp.delete()
                     context.mainExecutor.execute {
-                        Toast.makeText(context, "RAR extraído para: ${destination.absolutePath}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "RAR extraído em ${destination.name}", Toast.LENGTH_LONG).show()
+                        refreshKey++
                     }
                 } catch (e: Exception) {
-                    context.mainExecutor.execute {
-                        Toast.makeText(context, "Falha ao extrair RAR: ${e.message}", Toast.LENGTH_LONG).show()
-                    }
+                    context.mainExecutor.execute { Toast.makeText(context, "Erro ao extrair RAR: ${e.message}", Toast.LENGTH_LONG).show() }
                 }
             }.start()
         }
     }
 
-    val files = remember(currentFolder, refreshKey) {
-        currentFolder?.listFiles()?.sortedWith(compareBy<DocumentFile> { !it.isDirectory }.thenBy { it.name?.lowercase() }) ?: emptyList()
+    val listedFiles = remember(currentFolder, refreshKey, searchText) {
+        (currentFolder.listFiles()?.toList() ?: emptyList())
+            .filter { it.name.contains(searchText, ignoreCase = true) }
+            .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = {
-                Column {
-                    Text("File Manager Ultimate")
-                    Text(currentFolder?.name ?: "Visualizador e processador de arquivos", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            },
-            navigationIcon = {
-                if (folderStack.isNotEmpty()) {
-                    TextButton(onClick = { currentFolder = folderStack.removeAt(folderStack.lastIndex); refreshKey++ }) { Text("‹ Voltar") }
-                }
+    Scaffold(
+        containerColor = appDark,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("File Manager Ultimate", style = MaterialTheme.typography.titleMedium)
+                        Text(currentFolder.absolutePath, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(0xFF9EADB9))
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        currentFolder = Environment.getExternalStorageDirectory()
+                        folderStack.clear()
+                        refreshKey++
+                    }) { Icon(Icons.Default.Home, contentDescription = "Início") }
+                },
+                actions = {
+                    IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchText = "" }) {
+                        Icon(Icons.Default.Search, contentDescription = "Pesquisar")
+                    }
+                    IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })
+                        DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
+                        DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = appDark, titleContentColor = textBright, navigationIconContentColor = textBright, actionIconContentColor = textBright)
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { createFolderDialog = true }, containerColor = accentBlue, contentColor = Color.Black) {
+                Icon(Icons.Default.CreateNewFolder, contentDescription = "Criar pasta")
             }
-        )
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Arquivos no Android", style = MaterialTheme.typography.titleLarge)
-                    Text("Navegue pelas pastas, abra arquivos, renomeie ou exclua itens. O acesso é concedido pelo seletor seguro do Android.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { folderPicker.launch(null) }) { Text("Escolher pasta") }
-                        OutlinedButton(onClick = { rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) }) { Text("Abrir RAR") }
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (showSearch) {
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    placeholder = { Text("Pesquisar nesta pasta…") },
+                    singleLine = true
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (folderStack.isEmpty()) "Armazenamento interno" else "‹  Voltar uma pasta",
+                    color = accentBlue,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clickable {
+                        if (folderStack.isNotEmpty()) {
+                            currentFolder = folderStack.removeAt(folderStack.lastIndex)
+                            refreshKey++
+                        } else {
+                            currentFolder = Environment.getExternalStorageDirectory()
+                            refreshKey++
+                        }
+                    }
+                )
+                Spacer(Modifier.weight(1f))
+                Text("${listedFiles.size} itens", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+            }
+
+            if (!allFilesAccess) {
+                Card(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF263746)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Acesso ao armazenamento", style = MaterialTheme.typography.titleMedium, color = textBright)
+                        Text("Para visualizar pastas e arquivos de todo o armazenamento interno, habilite “Permitir gerenciamento de todos os arquivos” nas configurações do Android.", color = Color(0xFFCFD8DC))
+                        Button(onClick = { requestStorageAccess() }) { Text("Conceder acesso") }
                     }
                 }
             }
 
-            if (currentFolder == null) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text("Toque em “Escolher pasta” para conceder acesso aos arquivos.") }
-            } else if (files.isEmpty()) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text("Esta pasta está vazia.") }
+            if (listedFiles.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(if (allFilesAccess) "Pasta vazia" else "Ative a permissão para começar", color = Color(0xFF9EADB9))
+                }
             } else {
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(files, key = { it.uri.toString() }) { file ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).clickable {
-                                    if (file.isDirectory) {
-                                        currentFolder?.let { folderStack.add(it) }
-                                        currentFolder = file
-                                        refreshKey++
-                                    } else openFile(context, file)
-                                }.padding(vertical = 6.dp)) {
-                                    Text((if (file.isDirectory) "📁 " else "📄 ") + (file.name ?: "Sem nome"), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(if (file.isDirectory) "Pasta" else readableSize(file.length()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                TextButton(onClick = { renameTarget = file; renameText = file.name ?: "" }) { Text("Renomear") }
-                                TextButton(onClick = {
-                                    val deleted = file.delete()
-                                    Toast.makeText(context, if (deleted) "Item excluído" else "Não foi possível excluir", Toast.LENGTH_SHORT).show()
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 90.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(listedFiles, key = { it.absolutePath }) { file ->
+                        FileRow(
+                            file = file,
+                            onOpen = {
+                                if (file.isDirectory) {
+                                    folderStack.add(currentFolder)
+                                    currentFolder = file
                                     refreshKey++
-                                }) { Text("Excluir") }
+                                } else if (file.extension.equals("rar", true)) {
+                                    extractRarFile(context, file, currentFolder) { message ->
+                                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                        refreshKey++
+                                    }
+                                } else openFile(context, file)
+                            },
+                            onRename = { renameTarget = file; renameText = file.name },
+                            onDelete = {
+                                val deleted = file.deleteRecursively()
+                                Toast.makeText(context, if (deleted) "Item excluído" else "Não foi possível excluir", Toast.LENGTH_SHORT).show()
+                                refreshKey++
+                            },
+                            onExtract = {
+                                extractRarFile(context, file, currentFolder) { message ->
+                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                    refreshKey++
+                                }
                             }
-                        }
+                        )
                     }
                 }
             }
-            Text("RAR: extração para a pasta privada do aplicativo “Arquivos extraídos”.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
     if (renameTarget != null) {
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("Renomear arquivo") },
-            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it }, label = { Text("Novo nome") }, singleLine = true) },
+            title = { Text("Renomear") },
+            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it }, label = { Text("Nome") }, singleLine = true) },
             confirmButton = {
                 TextButton(onClick = {
                     val target = renameTarget
                     val newName = renameText.trim()
                     if (target != null && newName.isNotBlank()) {
-                        val success = target.renameTo(newName)
-                        Toast.makeText(context, if (success) "Renomeado" else "Falha ao renomear", Toast.LENGTH_SHORT).show()
+                        val result = target.renameTo(File(target.parentFile, newName))
+                        Toast.makeText(context, if (result) "Renomeado" else "Falha ao renomear", Toast.LENGTH_SHORT).show()
                         refreshKey++
                     }
                     renameTarget = null
@@ -160,17 +293,82 @@ fun FileManagerHome() {
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar") } }
         )
     }
+
+    if (createFolderDialog) {
+        AlertDialog(
+            onDismissRequest = { createFolderDialog = false },
+            title = { Text("Criar nova pasta") },
+            text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, label = { Text("Nome da pasta") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = newFolderName.trim()
+                    val made = name.isNotBlank() && File(currentFolder, name).mkdir()
+                    Toast.makeText(context, if (made) "Pasta criada" else "Não foi possível criar a pasta", Toast.LENGTH_SHORT).show()
+                    newFolderName = ""
+                    createFolderDialog = false
+                    refreshKey++
+                }) { Text("Criar") }
+            },
+            dismissButton = { TextButton(onClick = { createFolderDialog = false }) { Text("Cancelar") } }
+        )
+    }
 }
 
-private fun openFile(context: android.content.Context, file: DocumentFile) {
-    val extension = file.name?.substringAfterLast('.', "")?.lowercase().orEmpty()
+@Composable
+private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(panelDark, RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile,
+            contentDescription = null,
+            tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue,
+            modifier = Modifier.size(32.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(file.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(if (file.isDirectory) "Pasta" else readableSize(file.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+        }
+        IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ações", tint = Color(0xFF9EADB9)) }
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            if (file.extension.equals("rar", true) && !file.isDirectory) {
+                DropdownMenuItem(text = { Text("Extrair aqui") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
+            }
+            DropdownMenuItem(text = { Text("Renomear") }, onClick = { menuExpanded = false; onRename() })
+            DropdownMenuItem(text = { Text("Excluir") }, onClick = { menuExpanded = false; onDelete() })
+        }
+    }
+}
+
+private fun hasAllFilesAccess(): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
+
+private fun extractRarFile(context: android.content.Context, rar: File, currentFolder: File, callback: (String) -> Unit) {
+    Thread {
+        try {
+            val destination = File(currentFolder, rar.nameWithoutExtension)
+            destination.mkdirs()
+            Junrar.extract(rar, destination)
+            context.mainExecutor.execute { callback("RAR extraído para: ${destination.name}") }
+        } catch (e: Exception) {
+            context.mainExecutor.execute { callback("Erro ao extrair RAR: ${e.message}") }
+        }
+    }.start()
+}
+
+private fun openFile(context: android.content.Context, file: File) {
+    val extension = file.extension.lowercase()
     val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
+    val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
     val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(file.uri, mime)
+        setDataAndType(uri, mime)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     try { context.startActivity(Intent.createChooser(intent, "Abrir arquivo")) }
-    catch (_: Exception) { Toast.makeText(context, "Não há aplicativo para abrir este arquivo.", Toast.LENGTH_SHORT).show() }
+    catch (_: Exception) { Toast.makeText(context, "Nenhum aplicativo compatível encontrado.", Toast.LENGTH_SHORT).show() }
 }
 
 private fun readableSize(bytes: Long): String {
