@@ -294,7 +294,7 @@ fun FileManagerHome() {
         }
     ) {
         Scaffold(
-        containerColor = appDark,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -336,7 +336,20 @@ fun FileManagerHome() {
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (backgroundUri != null) {
+                AndroidView(
+                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.28f } },
+                    update = { view ->
+                        try {
+                            view.setImageURI(Uri.parse(backgroundUri))
+                            view.alpha = 0.28f
+                        } catch (_: Exception) { view.setImageDrawable(null) }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Column(Modifier.fillMaxSize()) {
             if (transferInProgress || transferLabel.isNotBlank()) {
                 Column(Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -464,7 +477,7 @@ fun FileManagerHome() {
             }
         }
     }
-
+    }
 
     if (ftpControlOpen) {
         FtpControlDialog(onDismiss = { ftpControlOpen = false })
