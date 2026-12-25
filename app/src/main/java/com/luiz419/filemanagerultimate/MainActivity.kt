@@ -24,11 +24,16 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material3.*
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +52,8 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setContent { FileManagerTheme { FileManagerHome() } }
     }
 }
@@ -92,6 +99,9 @@ fun FileManagerHome() {
     var editorFile by remember { mutableStateOf<File?>(null) }
     var editorText by remember { mutableStateOf("") }
     var rootOutput by remember { mutableStateOf("") }
+    var showHidden by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("show_hidden", false)) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var ftpInfo by remember { mutableStateOf("FTP: porta 2121") }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -151,7 +161,7 @@ fun FileManagerHome() {
 
     val listedFiles = remember(currentFolder, refreshKey, searchText) {
         (currentFolder.listFiles()?.toList() ?: emptyList())
-            .filter { it.name.contains(searchText, ignoreCase = true) }
+            .filter { (showHidden || !it.name.startsWith(".")) && it.name.contains(searchText, ignoreCase = true) }
             .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
@@ -355,10 +365,10 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
         }
         IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ações", tint = Color(0xFF9EADB9)) }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            if (file.extension.equals("rar", true) && !file.isDirectory) {
-                DropdownMenuItem(text = { Text("Extrair aqui") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
+            if (!file.isDirectory && file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz")) {
+                DropdownMenuItem(text = { Text("Extrair aqui / abrir arquivo compactado") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
-            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","xml","html","kt","java","ini","cfg","log","csv")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
+            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
             DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })
             DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })
             DropdownMenuItem(text = { Text("Compactar ZIP") }, onClick = { menuExpanded = false; onZip() })
