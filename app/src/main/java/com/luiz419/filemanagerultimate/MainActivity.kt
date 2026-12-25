@@ -111,6 +111,7 @@ fun FileManagerHome() {
     val coroutineScope = rememberCoroutineScope()
     var settingsDialog by remember { mutableStateOf(false) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
+    var ftpControlOpen by remember { mutableStateOf(false) }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -185,7 +186,7 @@ fun FileManagerHome() {
                 Divider()
                 Text("SERVIDOR FTP", modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, color = accentBlue)
                 Text(ftpInfo, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = Color(0xFF9EADB9))
-                NavigationDrawerItem(label = { Text("Iniciar FTP • porta 2121") }, selected = false, icon = { Icon(Icons.Default.Wifi, null) }, onClick = { try { context.startService(Intent(context, FtpServerService::class.java)); ftpInfo = "FTP iniciado/solicitado • porta 2121"; Toast.makeText(context, ftpInfo, Toast.LENGTH_LONG).show() } catch (e: Exception) { ftpInfo = "FTP falhou: " + e.message; Toast.makeText(context, ftpInfo, Toast.LENGTH_LONG).show() } })
+                NavigationDrawerItem(label = { Text("FTP • servidor e conexões") }, selected = false, icon = { Icon(Icons.Default.Wifi, null) }, onClick = { coroutineScope.launch { drawerState.close() }; ftpControlOpen = true })
                 NavigationDrawerItem(label = { Text("Permissão de armazenamento") }, selected = false, icon = { Icon(Icons.Default.Storage, null) }, onClick = { coroutineScope.launch { drawerState.close() }; requestStorageAccess() })
             }
         }
@@ -323,12 +324,17 @@ fun FileManagerHome() {
 
     }
 
+
+    if (ftpControlOpen) {
+        FtpControlDialog(onDismiss = { ftpControlOpen = false })
+    }
+
     if (settingsDialog) {
         AlertDialog(onDismissRequest = { settingsDialog = false }, title = { Text("Configurações") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
                 Text("Tema atual: escuro • layout widescreen adaptável")
-                Text("Servidor FTP: porta 2121. Inicie pelo painel lateral da casa.")
+                Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
             }
         }, confirmButton = { TextButton(onClick = { settingsDialog = false }) { Text("Fechar") } })
@@ -410,6 +416,109 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
             DropdownMenuItem(text = { Text("Excluir") }, onClick = { menuExpanded = false; onDelete() })
         }
     }
+}
+
+
+@Composable
+private fun FtpControlDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("ftp_settings", 0)
+    var portText by remember { mutableStateOf(prefs.getInt("port", 2121).toString()) }
+    var username by remember { mutableStateOf(prefs.getString("user", "fileuser") ?: "fileuser") }
+    var password by remember { mutableStateOf(prefs.getString("password", "filepass123") ?: "filepass123") }
+    var rootPath by remember { mutableStateOf(prefs.getString("root", Environment.getExternalStorageDirectory().absolutePath) ?: Environment.getExternalStorageDirectory().absolutePath) }
+    var host by remember { mutableStateOf("") }
+    var remotePort by remember { mutableStateOf("2121") }
+    var remoteUser by remember { mutableStateOf("anonymous") }
+    var remotePassword by remember { mutableStateOf("") }
+    var profileName by remember { mutableStateOf("") }
+    var resultText by remember { mutableStateOf("") }
+    var profiles by remember { mutableStateOf(context.getSharedPreferences("ftp_saved_connections", 0).getString("data", "") ?: "") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("FTP • servidor e conexões") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 550.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("SERVIDOR DESTE CELULAR", color = accentBlue, style = MaterialTheme.typography.titleSmall)
+                Text("IP local: " + getLocalFtpIp() + " • aparelhos na mesma rede Wi-Fi", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(portText, { portText = it.filter(Char::isDigit).take(5) }, label = { Text("Porta") }, singleLine = true)
+                OutlinedTextField(username, { username = it }, label = { Text("Usuário") }, singleLine = true)
+                OutlinedTextField(password, { password = it }, label = { Text("Senha") }, singleLine = true)
+                OutlinedTextField(rootPath, { rootPath = it }, label = { Text("Pasta compartilhada") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = {
+                        val p = portText.toIntOrNull()
+                        if (p == null || p !in 1..65535 || username.isBlank() || password.isBlank() || !File(rootPath).isDirectory) {
+                            resultText = "Porta, credenciais ou pasta inválidas."
+                        } else {
+                            prefs.edit().putInt("port", p).putString("user", username).putString("password", password).putString("root", rootPath).apply()
+                            context.startService(Intent(context, FtpServerService::class.java).putExtra("action", "start"))
+                            resultText = "Servidor solicitado em " + getLocalFtpIp() + ":" + p
+                        }
+                    }) { Text("Iniciar") }
+                    OutlinedButton(onClick = { context.startService(Intent(context, FtpServerService::class.java).putExtra("action", "stop")); resultText = "Servidor parado." }) { Text("Parar") }
+                }
+                Text("OUTRO APARELHO • CLIENTE FTP", color = accentBlue, style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(profileName, { profileName = it }, label = { Text("Nome para salvar conexão") }, singleLine = true)
+                OutlinedTextField(host, { host = it }, label = { Text("IP ou hostname remoto") }, singleLine = true)
+                OutlinedTextField(remotePort, { remotePort = it.filter(Char::isDigit).take(5) }, label = { Text("Porta remota") }, singleLine = true)
+                OutlinedTextField(remoteUser, { remoteUser = it }, label = { Text("Usuário remoto") }, singleLine = true)
+                OutlinedTextField(remotePassword, { remotePassword = it }, label = { Text("Senha remota") }, singleLine = true)
+                Button(onClick = {
+                    val p = remotePort.toIntOrNull()
+                    if (profileName.isBlank() || host.isBlank() || p == null || p !in 1..65535 || remoteUser.isBlank()) {
+                        resultText = "Preencha nome, host, porta e usuário."
+                    } else {
+                        val row = listOf(profileName, host, p.toString(), remoteUser, remotePassword).joinToString("|")
+                        profiles = (profiles.split("\\n").filter { it.isNotBlank() && !it.startsWith(profileName + "|") } + row).joinToString("\\n")
+                        context.getSharedPreferences("ftp_saved_connections", 0).edit().putString("data", profiles).apply()
+                        resultText = "Perfil salvo. Conectando…"
+                        Thread {
+                            val message = try {
+                                FTPClient().use { ftp ->
+                                    ftp.connect(host.trim(), p)
+                                    if (!ftp.login(remoteUser, remotePassword)) throw IllegalStateException("Login recusado")
+                                    ftp.enterLocalPassiveMode()
+                                    ftp.setFileType(org.apache.commons.net.ftp.FTP.BINARY_FILE_TYPE)
+                                    val entries = ftp.listFiles().joinToString("\\n") { item -> (if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name }
+                                    ftp.logout()
+                                    "Conectado em " + host + ":" + p + "\\n" + entries.ifBlank { "(pasta vazia)" }
+                                }
+                            } catch (e: Exception) { "Erro FTP: " + e.message }
+                            context.mainExecutor.execute { resultText = message }
+                        }.start()
+                    }
+                }) { Text("Salvar e conectar") }
+                if (profiles.isNotBlank()) {
+                    Text("PERFIS SALVOS", style = MaterialTheme.typography.titleSmall)
+                    profiles.split("\\n").filter { it.isNotBlank() }.forEach { profile ->
+                        val fields = profile.split("|")
+                        if (fields.size >= 5) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(fields[0] + " • " + fields[1] + ":" + fields[2], modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { profileName=fields[0]; host=fields[1]; remotePort=fields[2]; remoteUser=fields[3]; remotePassword=fields[4] }) { Text("Usar") }
+                                TextButton(onClick = {
+                                    profiles = profiles.split("\\n").filter { it != profile }.joinToString("\\n")
+                                    context.getSharedPreferences("ftp_saved_connections", 0).edit().putString("data", profiles).apply()
+                                }) { Text("Remover") }
+                            }
+                        }
+                    }
+                }
+                if (resultText.isNotBlank()) Text(resultText, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
+    )
+}
+
+private fun getLocalFtpIp(): String {
+    return try {
+        java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
+            .filterIsInstance<java.net.Inet4Address>()
+            .firstOrNull { !it.isLoopbackAddress && (it.hostAddress.startsWith("192.") || it.hostAddress.startsWith("10.") || it.hostAddress.startsWith("172.")) }
+            ?.hostAddress ?: "IP não disponível"
+    } catch (_: Exception) { "IP não disponível" }
 }
 
 private fun hasAllFilesAccess(): Boolean =
