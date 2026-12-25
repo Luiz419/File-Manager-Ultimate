@@ -10,6 +10,8 @@ import android.provider.Settings
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
@@ -52,6 +55,10 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES } }
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setContent { FileManagerTheme { FileManagerHome() } }
@@ -100,8 +107,10 @@ fun FileManagerHome() {
     var editorText by remember { mutableStateOf("") }
     var rootOutput by remember { mutableStateOf("") }
     var showHidden by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("show_hidden", false)) }
-    var drawerOpen by remember { mutableStateOf(false) }
-    var ftpInfo by remember { mutableStateOf("FTP: porta 2121") }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val coroutineScope = rememberCoroutineScope()
+    var settingsDialog by remember { mutableStateOf(false) }
+    var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -165,7 +174,23 @@ fun FileManagerHome() {
             .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
-    Scaffold(
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Text("File Manager Ultimate", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
+                NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
+                NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { coroutineScope.launch { drawerState.close() }; settingsDialog = true })
+                NavigationDrawerItem(label = { Text(if (showHidden) "Ocultos: mostrar (ligado)" else "Ocultos: mostrar (desligado)") }, selected = showHidden, icon = { Icon(Icons.Default.Visibility, null) }, onClick = { showHidden = !showHidden; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", showHidden).apply(); refreshKey++ })
+                Divider()
+                Text("SERVIDOR FTP", modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, color = accentBlue)
+                Text(ftpInfo, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = Color(0xFF9EADB9))
+                NavigationDrawerItem(label = { Text("Iniciar FTP • porta 2121") }, selected = false, icon = { Icon(Icons.Default.Wifi, null) }, onClick = { try { context.startService(Intent(context, FtpServerService::class.java)); ftpInfo = "FTP iniciado/solicitado • porta 2121"; Toast.makeText(context, ftpInfo, Toast.LENGTH_LONG).show() } catch (e: Exception) { ftpInfo = "FTP falhou: " + e.message; Toast.makeText(context, ftpInfo, Toast.LENGTH_LONG).show() } })
+                NavigationDrawerItem(label = { Text("Permissão de armazenamento") }, selected = false, icon = { Icon(Icons.Default.Storage, null) }, onClick = { coroutineScope.launch { drawerState.close() }; requestStorageAccess() })
+            }
+        }
+    ) {
+        Scaffold(
         containerColor = appDark,
         topBar = {
             TopAppBar(
@@ -176,11 +201,7 @@ fun FileManagerHome() {
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        currentFolder = Environment.getExternalStorageDirectory()
-                        folderStack.clear()
-                        refreshKey++
-                    }) { Icon(Icons.Default.Home, contentDescription = "Início") }
+                    IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) { Icon(Icons.Default.Home, contentDescription = "Painel lateral: configurações e FTP") }
                 },
                 actions = {
                     IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchText = "" }) {
@@ -192,7 +213,7 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (recortado)" else "Colar") }, onClick = { menuExpanded = false; clipboardFile?.let { src -> val ok = pasteFile(src, currentFolder, clipboardCut); Toast.makeText(context, if (ok) "Colado com sucesso" else "Falha ao colar", Toast.LENGTH_SHORT).show(); if (ok && clipboardCut) clipboardFile = null; refreshKey++ } })
                         DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
-                        DropdownMenuItem(text = { Text("Iniciar servidor FTP (porta 2121)") }, onClick = { menuExpanded = false; try { context.startService(Intent(context, FtpServerService::class.java)); Toast.makeText(context, "Solicitado iniciar FTP na porta 2121", Toast.LENGTH_LONG).show() } catch (e: Exception) { Toast.makeText(context, "Erro FTP: ${e.message}", Toast.LENGTH_LONG).show() } })
+                        DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; settingsDialog = true })
                         DropdownMenuItem(text = { Text("Editor de texto") }, onClick = { menuExpanded = false; Toast.makeText(context, "Abra um arquivo .txt e use Editar no menu dele.", Toast.LENGTH_LONG).show() })
                         DropdownMenuItem(text = { Text("Terminal ROOT (verificar)") }, onClick = { menuExpanded = false; Thread { val result = try { Runtime.getRuntime().exec(arrayOf("su","-c","id")).inputStream.bufferedReader().readText() } catch (e: Exception) { "ROOT indisponível: ${e.message}" }; context.mainExecutor.execute { rootOutput = result; Toast.makeText(context, result.ifBlank { "ROOT não concedido" }, Toast.LENGTH_LONG).show() } }.start() })
                     }
@@ -298,6 +319,19 @@ fun FileManagerHome() {
                 }
             }
         }
+    }
+
+    }
+
+    if (settingsDialog) {
+        AlertDialog(onDismissRequest = { settingsDialog = false }, title = { Text("Configurações") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
+                Text("Tema atual: escuro • layout widescreen adaptável")
+                Text("Servidor FTP: porta 2121. Inicie pelo painel lateral da casa.")
+                Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
+            }
+        }, confirmButton = { TextButton(onClick = { settingsDialog = false }) { Text("Fechar") } })
     }
 
     if (renameTarget != null) {
