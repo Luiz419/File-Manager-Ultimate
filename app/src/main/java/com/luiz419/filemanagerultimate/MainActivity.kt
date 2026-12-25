@@ -38,6 +38,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.github.junrar.Junrar
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -364,14 +368,30 @@ private fun extractRarFile(context: android.content.Context, rar: File, currentF
     }
     Thread {
         try {
+            val ext = rar.extension.lowercase()
             val destination = File(currentFolder, rar.nameWithoutExtension)
             destination.mkdirs()
-            Junrar.extract(rar, destination)
-            context.mainExecutor.execute { callback("RAR extraído para: ${destination.name}") }
+            if (ext == "rar") Junrar.extract(rar, destination)
+            else if (ext in listOf("tar", "tgz", "gz", "bz2", "xz", "txz")) {
+                var stream: java.io.InputStream = rar.inputStream().buffered()
+                if (ext == "gz" || ext == "tgz") stream = GzipCompressorInputStream(stream)
+                if (ext == "bz2") stream = BZip2CompressorInputStream(stream)
+                if (ext == "xz" || ext == "txz") stream = XZCompressorInputStream(stream)
+                TarArchiveInputStream(stream).use { tar ->
+                    var entry = tar.nextTarEntry
+                    while (entry != null) {
+                        val out = File(destination, entry.name)
+                        if (!out.canonicalPath.startsWith(destination.canonicalPath + File.separator)) throw SecurityException("Entrada inválida")
+                        if (entry.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); out.outputStream().buffered().use { tar.copyTo(it) } }
+                        entry = tar.nextTarEntry
+                    }
+                }
+            } else throw IllegalArgumentException("Formato não suportado")
+            context.mainExecutor.execute { callback("Extraído: " + destination.name) }
         } catch (e: Exception) {
-            context.mainExecutor.execute { callback("Erro ao extrair RAR: ${e.message}") }
+            context.mainExecutor.execute { callback("Erro ao extrair: " + e.message) }
         }
-    }.start()
+    }.start())
 }
 
 private fun openFile(context: android.content.Context, file: File) {
