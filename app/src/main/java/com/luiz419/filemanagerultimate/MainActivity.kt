@@ -142,6 +142,10 @@ fun FileManagerHome() {
     var editorFile by remember { mutableStateOf<File?>(null) }
     var editorText by remember { mutableStateOf("") }
     var rootOutput by remember { mutableStateOf("") }
+    var rootTerminalOpen by remember { mutableStateOf(false) }
+    var rootCommand by remember { mutableStateOf("id") }
+    var rarBrowseRoot by remember { mutableStateOf<File?>(null) }
+    var rarBrowseCurrent by remember { mutableStateOf<File?>(null) }
     var showHidden by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("show_hidden", false)) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
@@ -285,7 +289,7 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
                         DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; settingsDialog = true })
                         
-                        DropdownMenuItem(text = { Text("Terminal ROOT (verificar)") }, onClick = { menuExpanded = false; Thread { val result = try { Runtime.getRuntime().exec(arrayOf("su","-c","id")).inputStream.bufferedReader().readText() } catch (e: Exception) { "ROOT indisponível: ${e.message}" }; context.mainExecutor.execute { rootOutput = result; Toast.makeText(context, result.ifBlank { "ROOT não concedido" }, Toast.LENGTH_LONG).show() } }.start() })
+                        DropdownMenuItem(text = { Text("Terminal ROOT") }, onClick = { menuExpanded = false; rootTerminalOpen = true })
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = appDark, titleContentColor = textBright, navigationIconContentColor = textBright, actionIconContentColor = textBright)
@@ -394,7 +398,7 @@ fun FileManagerHome() {
                                 } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","mp4","mkv","webm","3gp","mp3","ogg","wav","m4a","flac")) {
                                     viewerFile = file
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
-                                    if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
+                                    if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else if (file.extension.equals("rar", true)) { val cacheRoot = File(context.cacheDir, "rar_browse_" + file.nameWithoutExtension); Thread { try { cacheRoot.deleteRecursively(); cacheRoot.mkdirs(); Junrar.extract(file, cacheRoot); context.mainExecutor.execute { rarBrowseRoot = cacheRoot; rarBrowseCurrent = cacheRoot } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao abrir RAR: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
                                 } else openFile(context, file)
                             },
                             onRename = { renameTarget = file; renameText = file.name },
@@ -429,6 +433,61 @@ fun FileManagerHome() {
 
     if (ftpControlOpen) {
         FtpControlDialog(onDismiss = { ftpControlOpen = false })
+    }
+    
+    if (rarBrowseCurrent != null) {
+        val browseFolder = rarBrowseCurrent!!
+        val children = remember(browseFolder) { browseFolder.listFiles()?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() }) ?: emptyList() }
+        Dialog(onDismissRequest = { rarBrowseRoot = null; rarBrowseCurrent = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Column(Modifier.fillMaxSize().background(appDark).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("RAR • ${browseFolder.name}", color = textBright, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = { rarBrowseRoot = null; rarBrowseCurrent = null }) { Text("Fechar") }
+                }
+                Text(browseFolder.absolutePath, color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = browseFolder.parentFile != null && browseFolder != rarBrowseRoot, onClick = { rarBrowseCurrent = browseFolder.parentFile }) { Text("← Voltar") }
+                    Button(onClick = {
+                        val root = rarBrowseRoot
+                        if (root != null) {
+                            val destination = File(currentFolder, root.name.removePrefix("rar_browse_"))
+                            Thread { try { root.copyRecursively(destination, overwrite = true); context.mainExecutor.execute { Toast.makeText(context, "Conteúdo copiado para ${destination.absolutePath}", Toast.LENGTH_LONG).show(); refreshKey++ } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao copiar: ${e.message}", Toast.LENGTH_LONG).show() } } }.start()
+                        }
+                    }) { Text("Copiar tudo para pasta atual") }
+                }
+                Divider(color = Color(0xFF45515D), modifier = Modifier.padding(vertical = 8.dp))
+                LazyColumn(Modifier.weight(1f)) {
+                    items(children, key = { it.absolutePath }) { item ->
+                        var expanded by remember(item.absolutePath) { mutableStateOf(false) }
+                        Row(Modifier.fillMaxWidth().background(panelDark, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f).clickable { if (item.isDirectory) rarBrowseCurrent = item else openFile(context, item) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = if (item.isDirectory) Color(0xFFFFC857) else accentBlue)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) { Text(item.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (item.isDirectory) "Pasta" else readableSize(item.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall) }
+                                Text("Abrir", color = accentBlue, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Box { IconButton(onClick = { expanded = true }) { Icon(Icons.Default.MoreVert, null, tint = accentBlue) }; DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                DropdownMenuItem(text = { Text("Abrir") }, onClick = { expanded = false; if (item.isDirectory) rarBrowseCurrent = item else openFile(context, item) })
+                                DropdownMenuItem(text = { Text("Copiar para pasta atual") }, onClick = { expanded = false; Thread { try { val targetFile = File(currentFolder, item.name); item.copyRecursively(targetFile, overwrite = true); context.mainExecutor.execute { Toast.makeText(context, "Copiado: ${item.name}", Toast.LENGTH_SHORT).show(); refreshKey++ } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, e.message, Toast.LENGTH_LONG).show() } } }.start() })
+                            } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    if (rootTerminalOpen) {
+        AlertDialog(onDismissRequest = { rootTerminalOpen = false }, title = { Text("Terminal ROOT • comando") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(rootCommand, { rootCommand = it }, label = { Text("Comando executado com su -c") }, singleLine = false)
+                Text("O acesso depende de um gerenciador ROOT instalado e da autorização concedida.", style = MaterialTheme.typography.bodySmall)
+                if (rootOutput.isNotBlank()) Text(rootOutput, style = MaterialTheme.typography.bodySmall)
+            }
+        }, confirmButton = { TextButton(onClick = {
+            val command = rootCommand.trim()
+            Thread { val result = try { val process = Runtime.getRuntime().exec(arrayOf("su","-c",command)); val out = process.inputStream.bufferedReader().readText(); val err = process.errorStream.bufferedReader().readText(); process.waitFor(); (out + if (err.isBlank()) "" else "\\n"+err).ifBlank { "Comando terminou sem saída." } } catch (e: Exception) { "ROOT indisponível/negado: ${e.message}" }; context.mainExecutor.execute { rootOutput = result } }.start()
+        }) { Text("Executar") }, dismissButton = { TextButton(onClick = { rootTerminalOpen = false }) { Text("Fechar") } })
     }
 
     if (archiveBrowsingFile != null) {
