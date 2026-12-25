@@ -152,6 +152,8 @@ fun FileManagerHome() {
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<File?>(null) }
+    var compressionSources by remember { mutableStateOf<List<File>>(emptyList()) }
+    var compressionDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var createFolderDialog by remember { mutableStateOf(false) }
     var createTxtDialog by remember { mutableStateOf(false) }
@@ -421,7 +423,7 @@ fun FileManagerHome() {
                         TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = false; selectedFiles.clear(); transferLabel = "Copiado para a área de transferência"; playUiSound(context, "select") }) { Text("Copiar") }
                         TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = true; selectedFiles.clear(); transferLabel = "Recortado para mover"; playUiSound(context, "select") }) { Text("Recortar") }
                         TextButton(enabled = !transferInProgress, onClick = { val chosen = selectedFiles.toList(); Thread { val ok = chosen.all { it.deleteRecursively() }; context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "Itens excluídos" else "Exclusão parcial", Toast.LENGTH_LONG).show() } }.start() }) { Text("Excluir") }
-                        TextButton(enabled = !transferInProgress, onClick = { val chosen = selectedFiles.toList(); Thread { val out = File(currentFolder, "selecionados_${System.currentTimeMillis()}.zip"); val ok = zipFilesToArchive(chosen, out); context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar seleção", Toast.LENGTH_LONG).show() } }.start() }) { Text("ZIP") }
+                        TextButton(enabled = !transferInProgress, onClick = { compressionSources = selectedFiles.toList(); compressionDialog = true }) { Text("Compactar") }
                         TextButton(onClick = { selectedFiles.clear() }) { Text("Limpar") }
                     } else {
                         Text("${clipboardFiles.size} item(ns) na área • ${if (clipboardCut) "mover" else "copiar"}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
@@ -486,7 +488,7 @@ fun FileManagerHome() {
                             fontScalePref = fontScalePref,
                             onCopy = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = false; transferLabel = "Copiado: ${file.name}" },
                             onCut = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = true; transferLabel = "Recortado: ${file.name}" },
-                            onZip = { playUiSound(context, "compress"); val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
+                            onZip = { playUiSound(context, "compress"); compressionSources = listOf(file); compressionDialog = true },
                             onDelete = {
                                 val deleted = file.deleteRecursively()
                                 Toast.makeText(context, if (deleted) "Item excluído" else "Não foi possível excluir", Toast.LENGTH_SHORT).show()
@@ -505,6 +507,31 @@ fun FileManagerHome() {
             }
         }
     }
+    }
+
+
+    if (compressionDialog && compressionSources.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { compressionDialog = false; compressionSources = emptyList() },
+            title = { Text("Compactar arquivos") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${compressionSources.size} item(ns) selecionado(s)")
+                listOf("ZIP", "TAR", "TAR.GZ", "TAR.BZ2", "TAR.XZ").forEach { format ->
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                        val sources = compressionSources.toList()
+                        compressionDialog = false; compressionSources = emptyList()
+                        Thread {
+                            val suffix = format.lowercase()
+                            val stem = if (sources.size == 1) sources.first().name else "selecionados_${System.currentTimeMillis()}"
+                            val out = File(currentFolder, "$stem.$suffix")
+                            val ok = compressFiles(sources, out, format)
+                            context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "Arquivo criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show() }
+                        }.start()
+                    }) { Text(format) }
+                }
+            } },
+            confirmButton = { TextButton(onClick = { compressionDialog = false; compressionSources = emptyList() }) { Text("Cancelar") } }
+        )
     }
 
     if (ftpControlOpen) {
@@ -1353,4 +1380,30 @@ private fun zipFilesToArchive(sources: List<File>, zip: File): Boolean {
         }
         true
     } catch (_: Exception) { zip.delete(); false }
+}
+
+
+private fun compressFiles(sources: List<File>, output: File, format: String): Boolean {
+    return try {
+        if (format == "ZIP") return zipFilesToArchive(sources, output)
+        var stream: java.io.OutputStream = output.outputStream().buffered()
+        stream = when (format) {
+            "TAR.GZ" -> org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(stream)
+            "TAR.BZ2" -> org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream(stream)
+            "TAR.XZ" -> org.apache.commons.compress.compressors.xz.XZCompressorOutputStream(stream)
+            else -> stream
+        }
+        org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(stream).use { tar ->
+            fun add(file: File, entryName: String) {
+                val entry = org.apache.commons.compress.archivers.tar.TarArchiveEntry(file, entryName)
+                tar.putArchiveEntry(entry)
+                if (file.isFile) file.inputStream().buffered().use { it.copyTo(tar) }
+                tar.closeArchiveEntry()
+                if (file.isDirectory) file.listFiles()?.forEach { child -> add(child, entryName.trimEnd('/') + "/" + child.name) }
+            }
+            sources.forEach { source -> add(source, source.name) }
+            tar.finish()
+        }
+        true
+    } catch (_: Exception) { output.delete(); false }
 }
