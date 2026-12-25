@@ -800,24 +800,31 @@ fun FileManagerHome() {
                 }
                 Text("Tamanho do texto (editor e lista)")
                 Slider(value = fontScalePref, onValueChange = { fontScalePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("font_scale", it).apply() }, valueRange = 0.7f..2.0f, steps = 12)
-                Text("\${(fontScalePref * 100).toInt()}%")
+                Text("${(fontScalePref * 100).toInt()}%")
                 Text("Cor / tema")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza", "Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza", "Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").chunked(3).forEach { themeRow -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { themeRow.forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } } } }
                 Text("Personalização aplicada imediatamente e salva.")
                 Text("Paletas adicionais")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").chunked(3).forEach { themeRow -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { themeRow.forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } } } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Sons da interface", modifier = Modifier.weight(1f))
                     Switch(checked = uiSounds, onCheckedChange = { uiSounds = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("ui_sounds", it).apply() })
                 }
                 Text("Volume dos sons: ${(soundVolume * 100).toInt()}%")
                 Slider(
-                    value = soundVolume,
-                    onValueChange = {
-                        soundVolume = it
-                        context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", it).apply()
+                    value = soundVolume.coerceIn(0f, 1f),
+                    onValueChange = { soundVolume = it.coerceIn(0f, 1f) },
+                    onValueChangeFinished = {
+                        context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume.coerceIn(0f, 1f)).apply()
                     },
-                    valueRange = 0f..1f
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = accentBlue,
+                        activeTrackColor = accentBlue,
+                        inactiveTrackColor = accentBlue.copy(alpha = 0.28f),
+                        activeTickColor = Color.Transparent,
+                        inactiveTickColor = Color.Transparent
+                    )
                 )
                 Text("Use o controle para diminuir ou aumentar o volume dos efeitos.")
                 Text("Transparência da HUD lateral: ${(hudOpacity * 100).toInt()}%")
