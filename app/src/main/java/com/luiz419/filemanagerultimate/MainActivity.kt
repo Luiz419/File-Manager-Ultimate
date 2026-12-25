@@ -400,7 +400,7 @@ private fun extractRarFile(context: android.content.Context, rar: File, currentF
         } catch (e: Exception) {
             context.mainExecutor.execute { callback("Erro ao extrair: " + e.message) }
         }
-    }.start())
+    }.start()
 }
 
 private fun openFile(context: android.content.Context, file: File) {
