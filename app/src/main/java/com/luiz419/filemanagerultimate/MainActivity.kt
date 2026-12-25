@@ -183,6 +183,7 @@ fun FileManagerHome() {
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
     var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
     var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)) }
+    var hudOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("hud_opacity", 0.88f).coerceIn(0.35f, 1f)) }
     var backgroundOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("background_opacity", 0.72f)) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
@@ -293,7 +294,7 @@ fun FileManagerHome() {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = appDark.copy(alpha = 0.38f)) {
+            ModalDrawerSheet(drawerContainerColor = appDark.copy(alpha = hudOpacity)) {
                 AnimatedVisibility(
                     visible = drawerState.isOpen,
                     enter = fadeIn() + slideInHorizontally(initialOffsetX = { -it / 8 }),
@@ -325,7 +326,7 @@ fun FileManagerHome() {
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) { Icon(Icons.Default.Home, contentDescription = "Painel lateral: configurações e FTP") }
+                    IconButton(onClick = { playUiSound(context, "lateralhud"); coroutineScope.launch { drawerState.open() } }) { Icon(Icons.Default.Home, contentDescription = "Painel lateral: configurações e FTP") }
                 },
                 actions = {
                     IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchText = "" }) {
@@ -519,13 +520,7 @@ fun FileManagerHome() {
                 Text(browseFolder.absolutePath, color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = browseFolder.parentFile != null && browseFolder != rarBrowseRoot, onClick = { rarBrowseCurrent = browseFolder.parentFile }) { Text("← Voltar") }
-                    Button(onClick = {
-                        val root = rarBrowseRoot
-                        if (root != null) {
-                            val destination = File(currentFolder, root.name.removePrefix("rar_browse_"))
-                            Thread { try { root.copyRecursively(destination, overwrite = true); context.mainExecutor.execute { Toast.makeText(context, "Conteúdo copiado para ${destination.absolutePath}", Toast.LENGTH_LONG).show(); refreshKey++ } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao copiar: ${e.message}", Toast.LENGTH_LONG).show() } } }.start()
-                        }
-                    }) { Text("Copiar tudo para pasta atual") }
+                    Button(onClick = { clipboardFiles.clear(); clipboardFiles.add(browseFolder); clipboardCut = false; Toast.makeText(context, "Pasta preparada na área de transferência. Escolha o destino e cole.", Toast.LENGTH_LONG).show() }) { Text("Copiar pasta selecionada") }
                 }
                 Divider(color = Color(0xFF45515D), modifier = Modifier.padding(vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f)) {
@@ -540,7 +535,8 @@ fun FileManagerHome() {
                             }
                             Box { IconButton(onClick = { expanded = true }) { Icon(Icons.Default.MoreVert, null, tint = accentBlue) }; DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 DropdownMenuItem(text = { Text("Abrir") }, onClick = { expanded = false; if (item.isDirectory) rarBrowseCurrent = item else openFile(context, item) })
-                                DropdownMenuItem(text = { Text("Copiar para pasta atual") }, onClick = { expanded = false; Thread { try { val targetFile = File(currentFolder, item.name); item.copyRecursively(targetFile, overwrite = true); context.mainExecutor.execute { Toast.makeText(context, "Copiado: ${item.name}", Toast.LENGTH_SHORT).show(); refreshKey++ } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, e.message, Toast.LENGTH_LONG).show() } } }.start() })
+                                DropdownMenuItem(text = { Text("Copiar • área de transferência") }, onClick = { expanded = false; clipboardFiles.clear(); clipboardFiles.add(item); clipboardCut = false; Toast.makeText(context, "Copiado. Navegue ao destino e toque em Colar aqui.", Toast.LENGTH_LONG).show() })
+                                DropdownMenuItem(text = { Text("Recortar • área de transferência") }, onClick = { expanded = false; clipboardFiles.clear(); clipboardFiles.add(item); clipboardCut = true; Toast.makeText(context, "Recortado. Escolha o destino e toque em Colar aqui.", Toast.LENGTH_LONG).show() })
                             } }
                         }
                     }
@@ -703,17 +699,30 @@ fun FileManagerHome() {
                                             }.start()
                                         })
                                         if (kind == "FILE") {
-                                            DropdownMenuItem(text = { Text("Extrair / copiar para pasta atual") }, onClick = {
+                                            DropdownMenuItem(text = { Text("Copiar • área de transferência") }, onClick = {
                                                 itemMenuExpanded = false
                                                 Thread {
                                                     try {
-                                                        val target = File(currentFolder, name)
+                                                        val staged = File(context.cacheDir, "fm_archive_clip_" + System.nanoTime() + "_" + name)
                                                         java.util.zip.ZipFile(archive).use { zip ->
                                                             val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
-                                                            zip.getInputStream(entry).use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                                                            zip.getInputStream(entry).use { input -> staged.outputStream().use { output -> input.copyTo(output) } }
                                                         }
-                                                        context.mainExecutor.execute { Toast.makeText(context, "Copiado para ${currentFolder.name}/$name", Toast.LENGTH_SHORT).show(); refreshKey++ }
-                                                    } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao copiar: ${e.message}", Toast.LENGTH_LONG).show() } }
+                                                        context.mainExecutor.execute { clipboardFiles.clear(); clipboardFiles.add(staged); clipboardCut = false; Toast.makeText(context, "Item preparado. Navegue até o destino e toque em Colar aqui.", Toast.LENGTH_LONG).show() }
+                                                    } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao preparar cópia: ${e.message}", Toast.LENGTH_LONG).show() } }
+                                                }.start()
+                                            })
+                                            DropdownMenuItem(text = { Text("Recortar • área de transferência") }, onClick = {
+                                                itemMenuExpanded = false
+                                                Thread {
+                                                    try {
+                                                        val staged = File(context.cacheDir, "fm_archive_cut_" + System.nanoTime() + "_" + name)
+                                                        java.util.zip.ZipFile(archive).use { zip ->
+                                                            val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                            zip.getInputStream(entry).use { input -> staged.outputStream().use { output -> input.copyTo(output) } }
+                                                        }
+                                                        context.mainExecutor.execute { clipboardFiles.clear(); clipboardFiles.add(staged); clipboardCut = true; Toast.makeText(context, "Item preparado para mover. Escolha o destino e toque em Colar aqui.", Toast.LENGTH_LONG).show() }
+                                                    } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao preparar recorte: ${e.message}", Toast.LENGTH_LONG).show() } }
                                                 }.start()
                                             })
                                             DropdownMenuItem(text = { Text("Extrair para…") }, onClick = {
@@ -809,6 +818,9 @@ fun FileManagerHome() {
                     valueRange = 0f..1f
                 )
                 Text("Use o controle para diminuir ou aumentar o volume dos efeitos.")
+                Text("Transparência da HUD lateral: ${(hudOpacity * 100).toInt()}%")
+                Slider(value = hudOpacity, onValueChange = { hudOpacity = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("hud_opacity", it).apply() }, valueRange = 0.35f..1f)
+                Text("Ajuste a transparência do painel lateral para combinar com o fundo.")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Imagem de fundo", modifier = Modifier.weight(1f))
                     TextButton(onClick = { backgroundPicker.launch(arrayOf("image/*")) }) { Text("Escolher") }
@@ -1125,7 +1137,8 @@ private fun performFtpAction(host: String, port: Int?, user: String, password: S
 private fun playUiSound(context: android.content.Context, event: String = "click") {
     if (!context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) return
     try {
-        val player = MediaPlayer.create(context, R.raw.click) ?: return
+        val soundRes = if (event == "lateralhud") R.raw.lateralhud else R.raw.optionsacept
+        val player = MediaPlayer.create(context, soundRes) ?: return
         val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)
         player.setVolume(volume, volume)
         player.setOnCompletionListener { mp -> mp.release() }
