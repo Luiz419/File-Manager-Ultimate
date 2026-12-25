@@ -283,7 +283,7 @@ fun FileManagerHome() {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(drawerContainerColor = appDark.copy(alpha = 0.62f)) {
                 Text("File Manager Ultimate", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
                 NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
                 NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { coroutineScope.launch { drawerState.close() }; settingsDialog = true })
@@ -325,7 +325,7 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text("Terminal ROOT") }, onClick = { menuExpanded = false; rootTerminalOpen = true })
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = appDark, titleContentColor = textBright, navigationIconContentColor = textBright, actionIconContentColor = textBright)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = appDark.copy(alpha = 0.48f), titleContentColor = textBright, navigationIconContentColor = textBright, actionIconContentColor = textBright)
             )
         },
         floatingActionButton = {
@@ -354,7 +354,7 @@ fun FileManagerHome() {
             }
             Column(Modifier.fillMaxSize()) {
             if (transferInProgress || transferLabel.isNotBlank()) {
-                Column(Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.fillMaxWidth().background(panelDark.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(transferLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = textBright)
                         if (transferInProgress) Text("$transferProgress%", color = accentBlue, style = MaterialTheme.typography.labelMedium)
