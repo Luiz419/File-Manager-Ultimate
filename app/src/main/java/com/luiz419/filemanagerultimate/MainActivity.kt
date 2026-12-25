@@ -482,16 +482,48 @@ fun FileManagerHome() {
     }
     
     if (rootTerminalOpen) {
-        AlertDialog(onDismissRequest = { rootTerminalOpen = false }, title = { Text("Terminal ROOT • comando") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(rootCommand, { rootCommand = it }, label = { Text("Comando executado com su -c") }, singleLine = false)
-                Text("O acesso depende de um gerenciador ROOT instalado e da autorização concedida.", style = MaterialTheme.typography.bodySmall)
-                if (rootOutput.isNotBlank()) Text(rootOutput, style = MaterialTheme.typography.bodySmall)
+        AlertDialog(
+            onDismissRequest = { rootTerminalOpen = false },
+            title = { Text("Terminal ROOT • comando") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = rootCommand,
+                        onValueChange = { rootCommand = it },
+                        label = { Text("Comando executado com su -c") },
+                        singleLine = false
+                    )
+                    Text(
+                        "O acesso depende de um gerenciador ROOT instalado e da autorização concedida.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (rootOutput.isNotBlank()) {
+                        Text(rootOutput, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val command = rootCommand.trim()
+                    Thread {
+                        val result = try {
+                            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", command))
+                            val out = process.inputStream.bufferedReader().readText()
+                            val err = process.errorStream.bufferedReader().readText()
+                            process.waitFor()
+                            val combined = out + (if (err.isBlank()) "" else "\\n" + err)
+                            combined.ifBlank { "Comando terminou sem saída." }
+                        } catch (e: Exception) {
+                            "ROOT indisponível/negado: ${e.message}"
+                        }
+                        context.mainExecutor.execute { rootOutput = result }
+                    }.start()
+                }) { Text("Executar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rootTerminalOpen = false }) { Text("Fechar") }
             }
-        }, confirmButton = { TextButton(onClick = {
-            val command = rootCommand.trim()
-            Thread { val result = try { val process = Runtime.getRuntime().exec(arrayOf("su","-c",command)); val out = process.inputStream.bufferedReader().readText(); val err = process.errorStream.bufferedReader().readText(); process.waitFor(); (out + if (err.isBlank()) "" else "\\n"+err).ifBlank { "Comando terminou sem saída." } } catch (e: Exception) { "ROOT indisponível/negado: ${e.message}" }; context.mainExecutor.execute { rootOutput = result } }.start()
-        }) { Text("Executar") }, dismissButton = { TextButton(onClick = { rootTerminalOpen = false }) { Text("Fechar") } })
+        )
     }
 
     if (archiveBrowsingFile != null) {
