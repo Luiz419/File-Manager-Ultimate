@@ -85,6 +85,9 @@ fun FileManagerHome() {
     var menuExpanded by remember { mutableStateOf(false) }
     var clipboardFile by remember { mutableStateOf<File?>(null) }
     var clipboardCut by remember { mutableStateOf(false) }
+    var editorFile by remember { mutableStateOf<File?>(null) }
+    var editorText by remember { mutableStateOf("") }
+    var rootOutput by remember { mutableStateOf("") }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -175,6 +178,8 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (recortado)" else "Colar") }, onClick = { menuExpanded = false; clipboardFile?.let { src -> val ok = pasteFile(src, currentFolder, clipboardCut); Toast.makeText(context, if (ok) "Colado com sucesso" else "Falha ao colar", Toast.LENGTH_SHORT).show(); if (ok && clipboardCut) clipboardFile = null; refreshKey++ } })
                         DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
+                        DropdownMenuItem(text = { Text("Editor de texto") }, onClick = { menuExpanded = false; Toast.makeText(context, "Abra um arquivo .txt e use Editar no menu dele.", Toast.LENGTH_LONG).show() })
+                        DropdownMenuItem(text = { Text("Terminal ROOT (verificar)") }, onClick = { menuExpanded = false; Thread { val result = try { Runtime.getRuntime().exec(arrayOf("su","-c","id")).inputStream.bufferedReader().readText() } catch (e: Exception) { "ROOT indisponível: ${e.message}" }; context.mainExecutor.execute { rootOutput = result; Toast.makeText(context, result.ifBlank { "ROOT não concedido" }, Toast.LENGTH_LONG).show() } }.start() })
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = appDark, titleContentColor = textBright, navigationIconContentColor = textBright, actionIconContentColor = textBright)
@@ -258,6 +263,7 @@ fun FileManagerHome() {
                                 } else openFile(context, file)
                             },
                             onRename = { renameTarget = file; renameText = file.name },
+                            onEdit = { editorFile = file; editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" } },
                             onCopy = { clipboardFile = file; clipboardCut = false; Toast.makeText(context, "Copiado: ${file.name}", Toast.LENGTH_SHORT).show() },
                             onCut = { clipboardFile = file; clipboardCut = true; Toast.makeText(context, "Recortado: ${file.name}", Toast.LENGTH_SHORT).show() },
                             onZip = { val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
@@ -300,7 +306,7 @@ fun FileManagerHome() {
         )
     }
 
-    if (createFolderDialog) {
+    if (editorFile != null) {\n        AlertDialog(onDismissRequest = { editorFile = null }, title = { Text("Editar: ${editorFile?.name}") }, text = { OutlinedTextField(value = editorText, onValueChange = { editorText = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp), maxLines = 30) }, confirmButton = { TextButton(onClick = { try { editorFile?.writeText(editorText); Toast.makeText(context, "Arquivo salvo", Toast.LENGTH_SHORT).show(); refreshKey++ } catch (e: Exception) { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() }; editorFile = null }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { editorFile = null }) { Text("Cancelar") } })\n    }\n\n    if (createFolderDialog) {
         AlertDialog(
             onDismissRequest = { createFolderDialog = false },
             title = { Text("Criar nova pasta") },
@@ -321,7 +327,7 @@ fun FileManagerHome() {
 }
 
 @Composable
-private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit) {
+private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(panelDark, RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -343,7 +349,7 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
             if (file.extension.equals("rar", true) && !file.isDirectory) {
                 DropdownMenuItem(text = { Text("Extrair aqui") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
-            DropdownMenuItem(text = { Text("Renomear") }, onClick = { menuExpanded = false; onRename() })
+            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","xml","html","kt","java","ini","cfg","log","csv")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })\n            DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })\n            DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })\n            DropdownMenuItem(text = { Text("Compactar ZIP") }, onClick = { menuExpanded = false; onZip() })\n            DropdownMenuItem(text = { Text("Renomear") }, onClick = { menuExpanded = false; onRename() })
             DropdownMenuItem(text = { Text("Excluir") }, onClick = { menuExpanded = false; onDelete() })
         }
     }
