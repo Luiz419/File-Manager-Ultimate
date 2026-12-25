@@ -170,7 +170,8 @@ fun FileManagerHome() {
     val coroutineScope = rememberCoroutineScope()
     var settingsDialog by remember { mutableStateOf(false) }
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
-    var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true))
+    var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)))
+    var backgroundOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("background_opacity", 0.28f)) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
     var archiveBrowsingFile by remember { mutableStateOf<File?>(null) }
@@ -339,11 +340,11 @@ fun FileManagerHome() {
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (backgroundUri != null) {
                 AndroidView(
-                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0.28f } },
+                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = backgroundOpacity } },
                     update = { view ->
                         try {
                             view.setImageURI(Uri.parse(backgroundUri))
-                            view.alpha = 0.28f
+                            view.alpha = backgroundOpacity
                         } catch (_: Exception) { view.setImageDrawable(null) }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -537,10 +538,22 @@ fun FileManagerHome() {
                         label = { Text("Comando executado com su -c") },
                         singleLine = false
                     )
-                    Text(
-                        "O acesso depende de um gerenciador ROOT instalado e da autorização concedida.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text("ROOT deve estar autorizado. ADB Wi-Fi pode expor depuração na rede; use rede confiável.", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } catch (e: Exception) { rootOutput = "Erro ao abrir opções dev: " + e.message } }) { Text("USB / opções dev") }
+                        Button(onClick = {
+                            Thread {
+                                val result = try {
+                                    val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "setprop service.adb.tcp.port 5555; stop adbd; start adbd"))
+                                    val out = process.inputStream.bufferedReader().readText()
+                                    val err = process.errorStream.bufferedReader().readText()
+                                    process.waitFor()
+                                    (out + err).ifBlank { "ADB Wi-Fi command executed; port 5555." }
+                                } catch (e: Exception) { "ADB Wi-Fi ROOT error: " + e.message }
+                                context.mainExecutor.execute { rootOutput = result }
+                            }.start()
+                        }) { Text("ADB Wi-Fi ROOT") }
+                    }
                     if (rootOutput.isNotBlank()) {
                         Text(rootOutput, style = MaterialTheme.typography.bodySmall)
                     }
@@ -762,6 +775,10 @@ fun FileManagerHome() {
                     Text("Imagem de fundo", modifier = Modifier.weight(1f))
                     TextButton(onClick = { backgroundPicker.launch(arrayOf("image/*")) }) { Text("Escolher") }
                     TextButton(onClick = { backgroundUri = null; context.getSharedPreferences("fm_settings", 0).edit().remove("background_uri").apply() }) { Text("Remover") }
+                }
+                if (backgroundUri != null) {
+                    Text("Opacidade do fundo: ${(backgroundOpacity * 100).toInt()}%")
+                    Slider(value = backgroundOpacity, onValueChange = { backgroundOpacity = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("background_opacity", it).apply() }, valueRange = 0.08f..0.75f)
                 }
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
