@@ -82,7 +82,7 @@ fun FileManagerHome() {
     var renameText by remember { mutableStateOf("") }
     var createFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
-    var menuExpanded by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }\n    var clipboardFile by remember { mutableStateOf<File?>(null) }\n    var clipboardCut by remember { mutableStateOf(false) }
 
     val storagePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -169,7 +169,7 @@ fun FileManagerHome() {
                     }
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })
+                        DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })\n                        DropdownMenuItem(text = { Text(if (clipboardCut) "Colar (recortado)" else "Colar") }, onClick = { menuExpanded = false; clipboardFile?.let { src -> val ok = pasteFile(src, currentFolder, clipboardCut); Toast.makeText(context, if (ok) "Colado com sucesso" else "Falha ao colar", Toast.LENGTH_SHORT).show(); if (ok && clipboardCut) clipboardFile = null; refreshKey++ } })
                         DropdownMenuItem(text = { Text("Abrir/importar RAR") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; rarPicker.launch(arrayOf("application/vnd.rar", "application/x-rar-compressed", "*/*")) })
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
                     }
@@ -254,7 +254,7 @@ fun FileManagerHome() {
                                     }
                                 } else openFile(context, file)
                             },
-                            onRename = { renameTarget = file; renameText = file.name },
+                            onRename = { renameTarget = file; renameText = file.name },\n                            onCopy = { clipboardFile = file; clipboardCut = false; Toast.makeText(context, "Copiado: ${file.name}", Toast.LENGTH_SHORT).show() },\n                            onCut = { clipboardFile = file; clipboardCut = true; Toast.makeText(context, "Recortado: ${file.name}", Toast.LENGTH_SHORT).show() },\n                            onZip = { val out = File(currentFolder, file.name + ".zip"); val ok = zipFileOrFolder(file, out); Toast.makeText(context, if (ok) "ZIP criado: ${out.name}" else "Falha ao compactar", Toast.LENGTH_LONG).show(); refreshKey++ },
                             onDelete = {
                                 val deleted = file.deleteRecursively()
                                 Toast.makeText(context, if (deleted) "Item excluído" else "Não foi possível excluir", Toast.LENGTH_SHORT).show()
@@ -315,7 +315,7 @@ fun FileManagerHome() {
 }
 
 @Composable
-private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit) {
+private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(panelDark, RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -346,7 +346,7 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
 private fun hasAllFilesAccess(): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
 
-private fun extractRarFile(context: android.content.Context, rar: File, currentFolder: File, callback: (String) -> Unit) {
+private fun extractRarFile(context: android.content.Context, rar: File, currentFolder: File, callback: (String) -> Unit) {\n    if (rar.extension.equals("zip", true)) {\n        Thread { try { unzipFile(rar, currentFolder); context.mainExecutor.execute { callback("ZIP extraído aqui") } } catch (e: Exception) { context.mainExecutor.execute { callback("Erro ZIP: ${e.message}") } } }.start(); return\n    }
     Thread {
         try {
             val destination = File(currentFolder, rar.nameWithoutExtension)
@@ -376,4 +376,63 @@ private fun readableSize(bytes: Long): String {
     if (bytes < 1024 * 1024) return "%.1f KB".format(bytes / 1024.0)
     if (bytes < 1024L * 1024L * 1024L) return "%.1f MB".format(bytes / (1024.0 * 1024.0))
     return "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
+}
+
+private fun pasteFile(source: File, destinationFolder: File, cut: Boolean): Boolean {
+    return try {
+        val target = File(destinationFolder, source.name)
+        if (source.canonicalFile == destinationFolder.canonicalFile || destinationFolder.canonicalPath.startsWith(source.canonicalPath + File.separator)) return false
+        if (cut) {
+            if (source.renameTo(target)) true else { copyRecursively(source, target); source.deleteRecursively(); true }
+        } else {
+            copyRecursively(source, target); true
+        }
+    } catch (_: Exception) { false }
+}
+
+private fun copyRecursively(source: File, target: File) {
+    if (source.isDirectory) {
+        target.mkdirs()
+        source.listFiles()?.forEach { child -> copyRecursively(child, File(target, child.name)) }
+    } else {
+        target.parentFile?.mkdirs()
+        source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+    }
+}
+
+private fun zipFileOrFolder(source: File, zip: File): Boolean {
+    return try {
+        java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { zos ->
+            fun add(entryFile: File, base: String) {
+                val entryName = if (base.isEmpty()) entryFile.name else base + "/" + entryFile.name
+                if (entryFile.isDirectory) {
+                    zos.putNextEntry(java.util.zip.ZipEntry(entryName.trimEnd('/') + "/"))
+                    zos.closeEntry()
+                    entryFile.listFiles()?.forEach { add(it, entryName) }
+                } else {
+                    zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                    entryFile.inputStream().buffered().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+            add(source, "")
+        }
+        true
+    } catch (_: Exception) { zip.delete(); false }
+}
+
+private fun unzipFile(zip: File, destination: File) {
+    java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { zis ->
+        var entry = zis.nextEntry
+        while (entry != null) {
+            val target = File(destination, entry.name)
+            if (!target.canonicalPath.startsWith(destination.canonicalPath + File.separator) && target.canonicalPath != destination.canonicalPath) throw SecurityException("Entrada ZIP inválida")
+            if (entry.isDirectory) target.mkdirs() else {
+                target.parentFile?.mkdirs()
+                target.outputStream().buffered().use { zis.copyTo(it) }
+            }
+            zis.closeEntry()
+            entry = zis.nextEntry
+        }
+    }
 }
