@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.DrawerValue
@@ -69,7 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
-        window.setBackgroundColor(android.graphics.Color.BLACK)
+        window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) { window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES } }
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -147,6 +148,8 @@ fun FileManagerHome() {
     var settingsDialog by remember { mutableStateOf(false) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
     var ftpControlOpen by remember { mutableStateOf(false) }
+    var archiveBrowsingFile by remember { mutableStateOf<File?>(null) }
+    var archiveBrowsingPath by remember { mutableStateOf("") }
 
     fun startPaste() {
         if (transferInProgress || clipboardFiles.isEmpty()) return
@@ -391,10 +394,7 @@ fun FileManagerHome() {
                                 } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","mp4","mkv","webm","3gp","mp3","ogg","wav","m4a","flac")) {
                                     viewerFile = file
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
-                                    extractRarFile(context, file, currentFolder) { message ->
-                                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                                        refreshKey++
-                                    }
+                                    if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
                                 } else openFile(context, file)
                             },
                             onRename = { renameTarget = file; renameText = file.name },
@@ -431,6 +431,16 @@ fun FileManagerHome() {
 
     if (ftpControlOpen) {
         FtpControlDialog(onDismiss = { ftpControlOpen = false })
+    }
+
+    if (archiveBrowsingFile != null) {
+        val archive = archiveBrowsingFile!!
+        val zipEntries = remember(archive, archiveBrowsingPath) { try { java.util.zip.ZipFile(archive).use { zf ->
+            val prefix = archiveBrowsingPath
+            val names = zf.entries().toList().filter { it.name.startsWith(prefix) && it.name != prefix }
+            names.mapNotNull { entry -> val rest = entry.name.removePrefix(prefix); val part = rest.substringBefore('/'); if (part.isBlank()) null else { val dir = rest.contains('/') || entry.isDirectory; (if (dir) "DIR" else "FILE") to part } }.distinct().sortedWith(compareBy<Pair<String,String>> { it.first != "DIR" }.thenBy { it.second.lowercase() })
+        } } catch (_: Exception) { emptyList() } }
+        AlertDialog(onDismissRequest = { archiveBrowsingFile = null }, title = { Row(verticalAlignment = Alignment.CenterVertically) { if (archiveBrowsingPath.isNotEmpty()) TextButton(onClick = { archiveBrowsingPath = archiveBrowsingPath.substringBeforeLast('/', "") .let { if (it.isEmpty()) "" else "$it/" }) { Text("←") }; Text(archive.name + if (archiveBrowsingPath.isEmpty()) "" else " • /$archiveBrowsingPath", maxLines = 1, overflow = TextOverflow.Ellipsis) } }, text = { Column(Modifier.heightIn(max = 450.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) { if (zipEntries.isEmpty()) Text("Pasta vazia") else zipEntries.forEach { (kind, name) -> Row(Modifier.fillMaxWidth().clickable { if (kind == "DIR") archiveBrowsingPath += "$name/" else { Thread { try { java.util.zip.ZipFile(archive).use { zf -> val entry = zf.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada"); val out = File(currentFolder, name); zf.getInputStream(entry).use { input -> out.outputStream().use { output -> input.copyTo(output) } }; context.mainExecutor.execute { Toast.makeText(context, "Extraído: ${out.name}", Toast.LENGTH_SHORT).show(); refreshKey++ } } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(if (kind == "DIR") Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = accentBlue); Spacer(Modifier.width(8.dp)); Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) } } } }, confirmButton = { TextButton(onClick = { archiveBrowsingFile = null }) { Text("Fechar") } }, dismissButton = { TextButton(onClick = { val dest = File(currentFolder, archive.nameWithoutExtension); dest.mkdirs(); Thread { try { unzipFile(archive, dest); context.mainExecutor.execute { Toast.makeText(context, "Extraído para ${dest.name}", Toast.LENGTH_LONG).show(); refreshKey++ } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha: ${e.message}", Toast.LENGTH_LONG).show() } } }.start(); archiveBrowsingFile = null }) { Text("Extrair tudo") } })
     }
 
     if (settingsDialog) {
