@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.github.junrar.Junrar
 import org.apache.commons.net.ftp.FTPClient
@@ -508,6 +509,52 @@ fun FileManagerHome() {
             },
             dismissButton = { TextButton(onClick = { createFolderDialog = false }) { Text("Cancelar") } }
         )
+    }
+}
+
+@Composable
+private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val ext = file.extension.lowercase()
+    var audioPlayer by remember(file.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
+    var audioPlaying by remember { mutableStateOf(false) }
+    DisposableEffect(file.absolutePath) {
+        onDispose { try { audioPlayer?.release() } catch (_: Exception) {} }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(file.name, modifier = Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = onDismiss) { Text("Fechar") }
+            }
+            when (ext) {
+                "png", "jpg", "jpeg", "gif", "bmp", "webp" -> AndroidView(
+                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(BitmapFactory.decodeFile(file.absolutePath)) } },
+                    modifier = Modifier.fillMaxSize().weight(1f)
+                )
+                "mp4", "mkv", "webm", "3gp" -> AndroidView(
+                    factory = { ctx -> VideoView(ctx).apply {
+                        setVideoPath(file.absolutePath)
+                        setOnPreparedListener { player -> player.isLooping = false; start() }
+                    } },
+                    modifier = Modifier.fillMaxSize().weight(1f)
+                )
+                "mp3", "ogg", "wav", "m4a", "flac" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = accentBlue, modifier = Modifier.size(96.dp))
+                    Text(file.name, color = Color.White)
+                    Button(onClick = {
+                        try {
+                            if (audioPlayer == null) {
+                                audioPlayer = MediaPlayer().apply { setDataSource(file.absolutePath); prepare() }
+                            }
+                            if (audioPlaying) { audioPlayer?.pause(); audioPlaying = false }
+                            else { audioPlayer?.start(); audioPlaying = true }
+                        } catch (e: Exception) { Toast.makeText(context, "Falha ao reproduzir: ${e.message}", Toast.LENGTH_LONG).show() }
+                    }) { Text(if (audioPlaying) "Pausar" else "Reproduzir") }
+                }
+                else -> Text("Formato não suportado pelo visualizador interno", color = Color.White)
+            }
+        }
     }
 }
 
