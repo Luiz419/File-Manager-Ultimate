@@ -34,5 +34,7 @@ dependencies {
     implementation("com.github.junrar:junrar:8.1.2")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
+    implementation("org.apache.ftpserver:ftpserver-core:1.2.0")
+    implementation("org.apache.mina:mina-core:2.2.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
