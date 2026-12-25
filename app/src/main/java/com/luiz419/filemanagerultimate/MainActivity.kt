@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
@@ -558,6 +559,7 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
