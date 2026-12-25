@@ -520,7 +520,7 @@ fun FileManagerHome() {
                 Text(browseFolder.absolutePath, color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = browseFolder.parentFile != null && browseFolder != rarBrowseRoot, onClick = { playUiSound(context, "back"); rarBrowseCurrent = browseFolder.parentFile }) { Text("← Voltar") }
-                    Button(onClick = { clipboardFiles.clear(); clipboardFiles.add(browseFolder); clipboardCut = false; Toast.makeText(context, "Pasta preparada na área de transferência. Escolha o destino e cole.", Toast.LENGTH_LONG).show() }) { Text("Copiar pasta selecionada") }
+                    Button(enabled = clipboardFiles.isNotEmpty() && !transferInProgress, onClick = { val sources = clipboardFiles.toList(); val cut = clipboardCut; Thread { var ok = 0; sources.forEach { source -> if (pasteFileWithProgress(source, browseFolder, cut) {}) ok++ }; context.mainExecutor.execute { if (ok == sources.size) { clipboardFiles.clear(); clipboardCut = false; Toast.makeText(context, "Colado nesta pasta ($ok item(ns)).", Toast.LENGTH_LONG).show() } else Toast.makeText(context, "Colagem parcial: $ok/${sources.size}.", Toast.LENGTH_LONG).show() } }.start() }) { Text(if (clipboardCut) "Colar aqui • mover" else "Colar aqui") }
                 }
                 Divider(color = Color(0xFF45515D), modifier = Modifier.padding(vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f)) {
@@ -1146,7 +1146,7 @@ private fun performFtpAction(host: String, port: Int?, user: String, password: S
 private fun playUiSound(context: android.content.Context, event: String = "click") {
     if (!context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) return
     try {
-        val soundRes = if (event == "lateralhud") R.raw.lateralhud else R.raw.optionsacept
+        val soundRes = R.raw.lateralhud
         val player = MediaPlayer.create(context, soundRes) ?: return
         val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)
         player.setVolume(volume, volume)
