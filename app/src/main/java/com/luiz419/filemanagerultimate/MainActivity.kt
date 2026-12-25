@@ -516,6 +516,8 @@ fun FileManagerHome() {
             } catch (_: Exception) { emptyList() }
         }
         AlertDialog(
+            modifier = Modifier.fillMaxSize(),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             onDismissRequest = { archiveBrowsingFile = null },
             title = {
                 Column {
