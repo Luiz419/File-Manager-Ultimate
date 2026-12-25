@@ -92,6 +92,10 @@ private fun applyColorTheme(name: String) { when (name) {
 "Claro" -> { appDark=Color(0xFFF2F4F7); panelDark=Color(0xFFFFFFFF); accentBlue=Color(0xFF1976D2); textBright=Color(0xFF17202A) }
 "Vermelho" -> { appDark=Color(0xFF211010); panelDark=Color(0xFF351B1B); accentBlue=Color(0xFFFF8A80); textBright=Color(0xFFFFEEEE) }
 "AMOLED" -> { appDark=Color.Black; panelDark=Color(0xFF090909); accentBlue=Color(0xFF42A5F5); textBright=Color(0xFFF5F5F5) }
+"Laranja" -> { appDark=Color(0xFF21170D); panelDark=Color(0xFF352515); accentBlue=Color(0xFFFFB74D); textBright=Color(0xFFFFF3E0) }
+"Rosa" -> { appDark=Color(0xFF24121D); panelDark=Color(0xFF38202D); accentBlue=Color(0xFFF48FB1); textBright=Color(0xFFFFEAF1) }
+"Oceano" -> { appDark=Color(0xFF071C2A); panelDark=Color(0xFF123348); accentBlue=Color(0xFF4DD0E1); textBright=Color(0xFFE1F7FA) }
+"Cinza" -> { appDark=Color(0xFF17191C); panelDark=Color(0xFF292D32); accentBlue=Color(0xFFB0BEC5); textBright=Color(0xFFF0F2F4) }
 else -> { appDark=Color(0xFF101820); panelDark=Color(0xFF1B2632); accentBlue=Color(0xFF42A5F5); textBright=Color(0xFFEAF2F8) }
 } }
 
@@ -668,7 +672,7 @@ fun FileManagerHome() {
                 Slider(value = fontScalePref, onValueChange = { fontScalePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("font_scale", it).apply() }, valueRange = 0.7f..2.0f, steps = 12)
                 Text("\${(fontScalePref * 100).toInt()}%")
                 Text("Cor / tema")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
                 Text("Personalização aplicada imediatamente e salva.")
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
