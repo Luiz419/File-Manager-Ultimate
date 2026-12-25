@@ -40,6 +40,7 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
     implementation("org.apache.ftpserver:ftpserver-core:1.2.0")
-    implementation("org.apache.mina:mina-core:2.2.3")\n    implementation("commons-net:commons-net:3.11.1")
+    implementation("org.apache.mina:mina-core:2.2.3")
+    implementation("commons-net:commons-net:3.11.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
