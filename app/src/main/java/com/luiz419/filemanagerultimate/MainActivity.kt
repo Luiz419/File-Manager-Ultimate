@@ -302,14 +302,14 @@ fun FileManagerHome() {
                 ) {
                 Column {
                 Text("File Manager Ultimate", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
-                NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
-                NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { coroutineScope.launch { drawerState.close() }; settingsDialog = true })
-                NavigationDrawerItem(label = { Text(if (showHidden) "Ocultos: mostrar (ligado)" else "Ocultos: mostrar (desligado)") }, selected = showHidden, icon = { Icon(Icons.Default.Visibility, null) }, onClick = { showHidden = !showHidden; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", showHidden).apply(); refreshKey++ })
+                NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
+                NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; settingsDialog = true })
+                NavigationDrawerItem(label = { Text(if (showHidden) "Ocultos: mostrar (ligado)" else "Ocultos: mostrar (desligado)") }, selected = showHidden, icon = { Icon(Icons.Default.Visibility, null) }, onClick = { playUiSound(context, "select"); showHidden = !showHidden; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", showHidden).apply(); refreshKey++ })
                 Divider()
                 Text("SERVIDOR FTP", modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, color = accentBlue)
                 Text(ftpInfo, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = Color(0xFF9EADB9))
-                NavigationDrawerItem(label = { Text("FTP • servidor e conexões") }, selected = false, icon = { Icon(Icons.Default.Wifi, null) }, onClick = { coroutineScope.launch { drawerState.close() }; ftpControlOpen = true })
-                NavigationDrawerItem(label = { Text("Permissão de armazenamento") }, selected = false, icon = { Icon(Icons.Default.Storage, null) }, onClick = { coroutineScope.launch { drawerState.close() }; requestStorageAccess() })
+                NavigationDrawerItem(label = { Text("FTP • servidor e conexões") }, selected = false, icon = { Icon(Icons.Default.Wifi, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; ftpControlOpen = true })
+                NavigationDrawerItem(label = { Text("Permissão de armazenamento") }, selected = false, icon = { Icon(Icons.Default.Storage, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; requestStorageAccess() })
                 }
                 }
             }
@@ -519,7 +519,7 @@ fun FileManagerHome() {
                 }
                 Text(browseFolder.absolutePath, color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = browseFolder.parentFile != null && browseFolder != rarBrowseRoot, onClick = { rarBrowseCurrent = browseFolder.parentFile }) { Text("← Voltar") }
+                    OutlinedButton(enabled = browseFolder.parentFile != null && browseFolder != rarBrowseRoot, onClick = { playUiSound(context, "back"); rarBrowseCurrent = browseFolder.parentFile }) { Text("← Voltar") }
                     Button(onClick = { clipboardFiles.clear(); clipboardFiles.add(browseFolder); clipboardCut = false; Toast.makeText(context, "Pasta preparada na área de transferência. Escolha o destino e cole.", Toast.LENGTH_LONG).show() }) { Text("Copiar pasta selecionada") }
                 }
                 Divider(color = Color(0xFF45515D), modifier = Modifier.padding(vertical = 8.dp))
@@ -527,7 +527,7 @@ fun FileManagerHome() {
                     items(children, key = { it.absolutePath }) { item ->
                         var expanded by remember(item.absolutePath) { mutableStateOf(false) }
                         Row(Modifier.fillMaxWidth().background(panelDark, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Row(Modifier.weight(1f).clickable { if (item.isDirectory) rarBrowseCurrent = item else openFile(context, item) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f).clickable { playUiSound(context, "enter"); if (item.isDirectory) rarBrowseCurrent = item else openFile(context, item) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = if (item.isDirectory) Color(0xFFFFC857) else accentBlue)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) { Text(item.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (item.isDirectory) "Pasta" else readableSize(item.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall) }
@@ -632,6 +632,7 @@ fun FileManagerHome() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (archiveBrowsingPath.isNotEmpty()) {
                             TextButton(onClick = {
+                                playUiSound(context, "back")
                                 val parent = archiveBrowsingPath.substringBeforeLast('/', "")
                                 archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/"
                             }) { Text("← Voltar") }
@@ -656,6 +657,7 @@ fun FileManagerHome() {
                                 Row(
                                     Modifier.weight(1f).clickable {
                                         if (kind == "DIR") {
+                                            playUiSound(context, "enter")
                                             archiveBrowsingPath = entryPath
                                         } else {
                                             Thread {
