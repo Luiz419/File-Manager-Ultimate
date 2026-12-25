@@ -14,7 +14,6 @@ import org.apache.ftpserver.usermanager.impl.BaseUser
 import org.apache.ftpserver.usermanager.impl.WritePermission
 import org.apache.ftpserver.usermanager.impl.ConcurrentLoginPermission
 import org.apache.ftpserver.usermanager.impl.TransferRatePermission
-import org.apache.ftpserver.usermanager.impl.AnonymousAuthenticator
 import java.io.File
 
 class FtpServerService : Service() {
@@ -30,11 +29,10 @@ class FtpServerService : Service() {
             val anonymous = BaseUser()
             anonymous.name = "anonymous"
             anonymous.homeDirectory = Environment.getExternalStorageDirectory().absolutePath
-            anonymous.isEnabled = true
+            anonymous.setEnabled(true)
             anonymous.maxIdleTime = 600
             anonymous.authorities = listOf<Authority>(WritePermission())
             factory.userManager.save(anonymous)
-            factory.authenticator = AnonymousAuthenticator()
             server = factory.createServer()
             server?.start()
             Toast.makeText(this, "FTP iniciado na porta 2121 (usuário anonymous)", Toast.LENGTH_LONG).show()
