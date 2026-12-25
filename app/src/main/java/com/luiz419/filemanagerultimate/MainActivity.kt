@@ -311,7 +311,11 @@ fun FileManagerHome() {
         )
     }
 
-    if (editorFile != null) {\n        AlertDialog(onDismissRequest = { editorFile = null }, title = { Text("Editar: ${editorFile?.name}") }, text = { OutlinedTextField(value = editorText, onValueChange = { editorText = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp), maxLines = 30) }, confirmButton = { TextButton(onClick = { try { editorFile?.writeText(editorText); Toast.makeText(context, "Arquivo salvo", Toast.LENGTH_SHORT).show(); refreshKey++ } catch (e: Exception) { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() }; editorFile = null }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { editorFile = null }) { Text("Cancelar") } })\n    }\n\n    if (createFolderDialog) {
+    if (editorFile != null) {
+        AlertDialog(onDismissRequest = { editorFile = null }, title = { Text("Editar: ${editorFile?.name}") }, text = { OutlinedTextField(value = editorText, onValueChange = { editorText = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp), maxLines = 30) }, confirmButton = { TextButton(onClick = { try { editorFile?.writeText(editorText); Toast.makeText(context, "Arquivo salvo", Toast.LENGTH_SHORT).show(); refreshKey++ } catch (e: Exception) { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() }; editorFile = null }) { Text("Salvar") } }, dismissButton = { TextButton(onClick = { editorFile = null }) { Text("Cancelar") } })
+    }
+
+    if (createFolderDialog) {
         AlertDialog(
             onDismissRequest = { createFolderDialog = false },
             title = { Text("Criar nova pasta") },
@@ -354,7 +358,11 @@ private fun FileRow(file: File, onOpen: () -> Unit, onRename: () -> Unit, onDele
             if (file.extension.equals("rar", true) && !file.isDirectory) {
                 DropdownMenuItem(text = { Text("Extrair aqui") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
-            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","xml","html","kt","java","ini","cfg","log","csv")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })\n            DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })\n            DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })\n            DropdownMenuItem(text = { Text("Compactar ZIP") }, onClick = { menuExpanded = false; onZip() })\n            DropdownMenuItem(text = { Text("Renomear") }, onClick = { menuExpanded = false; onRename() })
+            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","xml","html","kt","java","ini","cfg","log","csv")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
+            DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })
+            DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })
+            DropdownMenuItem(text = { Text("Compactar ZIP") }, onClick = { menuExpanded = false; onZip() })
+            DropdownMenuItem(text = { Text("Renomear") }, onClick = { menuExpanded = false; onRename() })
             DropdownMenuItem(text = { Text("Excluir") }, onClick = { menuExpanded = false; onDelete() })
         }
     }
