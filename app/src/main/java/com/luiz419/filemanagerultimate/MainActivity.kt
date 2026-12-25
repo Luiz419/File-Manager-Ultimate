@@ -1089,31 +1089,23 @@ private fun performFtpAction(host: String, port: Int?, user: String, password: S
 
 private fun playUiSound(context: android.content.Context, event: String = "click") {
     if (!context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) return
-    Thread {
-        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 90) } catch (_: Exception) { null }
-        try {
-            when (event) {
-                "select" -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 55)
-                "enter" -> { tone?.startTone(ToneGenerator.TONE_PROP_ACK, 65); Thread.sleep(35); tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 50) }
-                "extract" -> { tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70); Thread.sleep(65); tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70) }
-                "compress" -> { tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 65); Thread.sleep(50); tone?.startTone(ToneGenerator.TONE_PROP_ACK, 90) }
-                "exit" -> tone?.startTone(ToneGenerator.TONE_PROP_NACK, 60)
-                else -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 45)
-            }
-        } catch (_: Exception) {} finally { try { tone?.release() } catch (_: Exception) {} }
-    }.start()
+    try {
+        val player = MediaPlayer.create(context, R.raw.click) ?: return
+        player.setOnCompletionListener { mp -> mp.release() }
+        player.setOnErrorListener { mp, _, _ -> mp.release(); true }
+        player.start()
+    } catch (_: Exception) {}
 }
 
 private fun playStartupSound(context: android.content.Context) {
-    Thread {
-        val tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 95) } catch (_: Exception) { null }
-        try {
-            // Original console-style startup melody; not the Xbox 360 recording.
-            val notes = listOf(140, 150, 210, 300)
-            notes.forEach { duration -> tone?.startTone(ToneGenerator.TONE_DTMF_1, duration); Thread.sleep((duration + 35).toLong()) }
-            tone?.startTone(ToneGenerator.TONE_PROP_ACK, 180)
-        } catch (_: Exception) {} finally { try { tone?.release() } catch (_: Exception) {} }
-    }.start()
+    if (!context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true) ||
+        !context.getSharedPreferences("fm_settings", 0).getBoolean("startup_sound", true)) return
+    try {
+        val player = MediaPlayer.create(context, R.raw.startup) ?: return
+        player.setOnCompletionListener { mp -> mp.release() }
+        player.setOnErrorListener { mp, _, _ -> mp.release(); true }
+        player.start()
+    } catch (_: Exception) {}
 }
 
 private fun getLocalFtpIp(): String {
