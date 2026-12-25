@@ -666,25 +666,47 @@ private fun readableSize(bytes: Long): String {
     return "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
 }
 
-private fun pasteFile(source: File, destinationFolder: File, cut: Boolean): Boolean {
+private fun calculateTotalBytes(file: File): Long {
+    if (file.isFile) return file.length()
+    return file.listFiles()?.sumOf { calculateTotalBytes(it) } ?: 0L
+}
+
+private fun pasteFileWithProgress(source: File, destinationFolder: File, cut: Boolean, onProgress: (Long) -> Unit): Boolean {
     return try {
         val target = File(destinationFolder, source.name)
         if (source.canonicalFile == destinationFolder.canonicalFile || destinationFolder.canonicalPath.startsWith(source.canonicalPath + File.separator)) return false
-        if (cut) {
-            if (source.renameTo(target)) true else { copyRecursively(source, target); source.deleteRecursively(); true }
+        if (cut && source.renameTo(target)) {
+            onProgress(calculateTotalBytes(source))
+            true
         } else {
-            copyRecursively(source, target); true
+            var copied = 0L
+            copyRecursivelyWithProgress(source, target) { chunk ->
+                copied += chunk
+                onProgress(copied)
+            }
+            if (cut) source.deleteRecursively()
+            true
         }
     } catch (_: Exception) { false }
 }
 
-private fun copyRecursively(source: File, target: File) {
+private fun copyRecursivelyWithProgress(source: File, target: File, onChunk: (Long) -> Unit) {
     if (source.isDirectory) {
         target.mkdirs()
-        source.listFiles()?.forEach { child -> copyRecursively(child, File(target, child.name)) }
+        source.listFiles()?.forEach { child -> copyRecursivelyWithProgress(child, File(target, child.name), onChunk) }
     } else {
         target.parentFile?.mkdirs()
-        source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+        source.inputStream().buffered().use { input ->
+            target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var read = input.read(buffer)
+                while (read > 0) {
+                    output.write(buffer, 0, read)
+                    onChunk(read.toLong())
+                    read = input.read(buffer)
+                }
+            }
+        }
     }
 }
 
