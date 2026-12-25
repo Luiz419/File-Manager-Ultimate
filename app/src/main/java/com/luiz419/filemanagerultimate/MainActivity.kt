@@ -74,14 +74,22 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        setContent { FileManagerTheme { FileManagerHome() } }
+        setContent { val prefs = getSharedPreferences("fm_settings", 0); applyColorTheme(prefs.getString("color_theme", "Azul") ?: "Azul"); FileManagerTheme { FileManagerHome() } }
     }
 }
 
-private val appDark = Color(0xFF101820)
-private val panelDark = Color(0xFF1B2632)
-private val accentBlue = Color(0xFF42A5F5)
-private val textBright = Color(0xFFEAF2F8)
+private var appDark by mutableStateOf(Color(0xFF101820))
+private var panelDark by mutableStateOf(Color(0xFF1B2632))
+private var accentBlue by mutableStateOf(Color(0xFF42A5F5))
+private var textBright by mutableStateOf(Color(0xFFEAF2F8))
+
+private fun applyColorTheme(name: String) { when (name) {
+"Roxo" -> { appDark=Color(0xFF170F24); panelDark=Color(0xFF281B3A); accentBlue=Color(0xFFCE93D8); textBright=Color(0xFFF5EAF8) }
+"Verde" -> { appDark=Color(0xFF0E1D16); panelDark=Color(0xFF1A3024); accentBlue=Color(0xFF69F0AE); textBright=Color(0xFFE5F5EA) }
+"Claro" -> { appDark=Color(0xFFF2F4F7); panelDark=Color(0xFFFFFFFF); accentBlue=Color(0xFF1976D2); textBright=Color(0xFF17202A) }
+"Vermelho" -> { appDark=Color(0xFF211010); panelDark=Color(0xFF351B1B); accentBlue=Color(0xFFFF8A80); textBright=Color(0xFFFFEEEE) }
+else -> { appDark=Color(0xFF101820); panelDark=Color(0xFF1B2632); accentBlue=Color(0xFF42A5F5); textBright=Color(0xFFEAF2F8) }
+} }
 
 @Composable
 fun FileManagerTheme(content: @Composable () -> Unit) {
@@ -379,7 +387,7 @@ fun FileManagerHome() {
                                     editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" }
                                 } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","mp4","mkv","webm","3gp","mp3","ogg","wav","m4a","flac")) {
                                     viewerFile = file
-                                } else if (file.extension.equals("rar", true)) {
+                                } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                                     extractRarFile(context, file, currentFolder) { message ->
                                         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                         refreshKey++
@@ -431,10 +439,12 @@ fun FileManagerHome() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Lista", "Compacta").forEach { mode -> FilterChip(selected = viewMode == mode, onClick = { viewMode = mode; compactRows = mode == "Compacta"; context.getSharedPreferences("fm_settings", 0).edit().putString("view_mode", mode).putBoolean("compact_rows", compactRows).apply() }, label = { Text(mode) }) }
                 }
-                Text("Tamanho do texto do editor")
-                Slider(value = fontScalePref, onValueChange = { fontScalePref = it }, valueRange = 0.8f..1.5f)
-                Text("${(fontScalePref * 100).toInt()}%")
-                Text("Tema atual: escuro • layout widescreen adaptável")
+                Text("Tamanho do texto (editor e lista)")
+                Slider(value = fontScalePref, onValueChange = { fontScalePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("font_scale", it).apply() }, valueRange = 0.7f..2.0f, steps = 12)
+                Text("\${(fontScalePref * 100).toInt()}%")
+                Text("Cor / tema")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho").forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } }
+                Text("Personalização aplicada imediatamente e salva.")
                 Text("Servidor FTP e conexões remotas: gerencie pelo painel lateral.")
                 Text("Acesso completo ao armazenamento: " + if (allFilesAccess) "concedido" else "pendente")
             }
@@ -578,7 +588,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
             Spacer(Modifier.width(6.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(file.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(file.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (MaterialTheme.typography.bodyLarge.fontSize.value * fontScalePref).sp))
             if (showFileSize) Text(if (file.isDirectory) "Pasta" else readableSize(file.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
         }
         IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ações", tint = Color(0xFF9EADB9)) }
