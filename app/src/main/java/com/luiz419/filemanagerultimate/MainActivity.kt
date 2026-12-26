@@ -182,6 +182,7 @@ fun FileManagerHome() {
     var allFilesAccess by remember { mutableStateOf(hasAllFilesAccess()) }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
+    var recursiveSearch by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<File?>(null) }
     var compressionSources by remember { mutableStateOf<List<File>>(emptyList()) }
     var compressionDialog by remember { mutableStateOf(false) }
@@ -333,18 +334,21 @@ fun FileManagerHome() {
         }
     }
 
-    val listedFiles by produceState(initialValue = emptyList<File>(), currentFolder, refreshKey, searchText, showHidden) {
+    val listedFiles by produceState(initialValue = emptyList<File>(), currentFolder, refreshKey, searchText, showHidden, recursiveSearch) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            (currentFolder.listFiles()?.toList() ?: emptyList())
-                .filter { (showHidden || !it.name.startsWith(".")) && it.name.contains(searchText, ignoreCase = true) }
-                .sortedWith(Comparator { a, b ->
-                    if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
-                    when (sortMode) {
-                        "Tamanho" -> b.length().compareTo(a.length()).takeIf { it != 0 } ?: a.name.compareTo(b.name, ignoreCase = true)
-                        "Data" -> b.lastModified().compareTo(a.lastModified()).takeIf { it != 0 } ?: a.name.compareTo(b.name, ignoreCase = true)
-                        else -> a.name.compareTo(b.name, ignoreCase = true)
-                    }
-                })
+            val found = if (recursiveSearch && searchText.isNotBlank()) {
+                currentFolder.walkTopDown().filter { (showHidden || !it.name.startsWith(".")) && it.name.contains(searchText, ignoreCase = true) }.take(5000).toList()
+            } else {
+                (currentFolder.listFiles()?.toList() ?: emptyList()).filter { (showHidden || !it.name.startsWith(".")) && it.name.contains(searchText, ignoreCase = true) }
+            }
+            found.sortedWith(Comparator { a, b ->
+                if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
+                when (sortMode) {
+                    "Tamanho" -> b.length().compareTo(a.length()).takeIf { it != 0 } ?: a.name.compareTo(b.name, ignoreCase = true)
+                    "Data" -> b.lastModified().compareTo(a.lastModified()).takeIf { it != 0 } ?: a.name.compareTo(b.name, ignoreCase = true)
+                    else -> a.name.compareTo(b.name, ignoreCase = true)
+                }
+            })
         }
     }
 
@@ -456,13 +460,13 @@ fun FileManagerHome() {
                 }
             }
             if (showSearch) {
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = { searchText = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    placeholder = { Text("Pesquisar nesta pasta…") },
-                    singleLine = true
-                )
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    OutlinedTextField(value = searchText, onValueChange = { searchText = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text(if (recursiveSearch) "Pesquisar nesta pasta e subpastas…" else "Pesquisar nesta pasta…") }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Incluir subpastas na pesquisa", modifier = Modifier.weight(1f), color = textBright)
+                        Switch(checked = recursiveSearch, onCheckedChange = { recursiveSearch = it })
+                    }
+                }
             }
             Row(
                 Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 12.dp, vertical = 8.dp),
