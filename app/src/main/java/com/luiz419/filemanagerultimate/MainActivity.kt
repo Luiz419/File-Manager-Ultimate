@@ -1833,7 +1833,7 @@ private fun rewriteZipEntry(archive: File, targetPath: String, replacementPath: 
                     val matches = if (targetPath.endsWith("/")) entry.name.startsWith(targetPath) else entry.name == targetPath
                     if (replacementPath == null && matches) continue
                     val outputName = if (replacementPath != null && matches) replacementPath + entry.name.removePrefix(targetPath) else entry.name
-                    val outputEntry = java.util.zip.ZipEntry(entry).apply { name = outputName }
+                    val outputEntry = java.util.zip.ZipEntry(outputName).apply { comment = entry.comment; time = entry.time; if (entry.method == java.util.zip.ZipEntry.STORED) { method = java.util.zip.ZipEntry.STORED; size = entry.size; compressedSize = entry.size; crc = entry.crc } }
                     outputZip.putNextEntry(outputEntry)
                     if (!entry.isDirectory) sourceZip.getInputStream(entry).use { it.copyTo(outputZip) }
                     outputZip.closeEntry()
