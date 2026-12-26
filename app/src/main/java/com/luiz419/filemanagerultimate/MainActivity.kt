@@ -211,6 +211,13 @@ fun FileManagerHome() {
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
     var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
     var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)) }
+    var appLanguage by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("app_language", "Português (Brasil)") ?: "Português (Brasil)") }
+    var languageDialog by remember { mutableStateOf(false) }
+    var backgroundMusicFile by remember { mutableStateOf<File?>(null) }
+    var backgroundMusicPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var backgroundMusicPlaying by remember { mutableStateOf(false) }
+    var backgroundMusicPosition by remember { mutableIntStateOf(0) }
+    var backgroundMusicDuration by remember { mutableIntStateOf(0) }
     var hudOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("hud_opacity", 0.88f).coerceIn(0.35f, 1f)) }
     var backgroundOpacity by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("background_opacity", 0.72f)) }
     var ftpInfo by remember { mutableStateOf("FTP não iniciado • porta 2121") }
@@ -341,6 +348,7 @@ fun FileManagerHome() {
                 Text("File Manager Ultimate", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
                 NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
                 NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; settingsDialog = true })
+                NavigationDrawerItem(label = { Text("Idiomas • $appLanguage") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; languageDialog = true })
                 NavigationDrawerItem(label = { Text(if (showHidden) "Ocultos: mostrar (ligado)" else "Ocultos: mostrar (desligado)") }, selected = showHidden, icon = { Icon(Icons.Default.Visibility, null) }, onClick = { playUiSound(context, "select"); showHidden = !showHidden; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", showHidden).apply(); refreshKey++ })
                 Divider()
                 Text("SERVIDOR FTP", modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, color = accentBlue)
@@ -417,6 +425,17 @@ fun FileManagerHome() {
                         else TextButton(onClick = { transferLabel = "" }) { Text("Fechar") }
                     }
                     LinearProgressIndicator(progress = { transferProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (backgroundMusicFile != null) {
+                Row(Modifier.fillMaxWidth().background(panelDark.copy(alpha = 0.94f)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("♫ ${backgroundMusicFile?.name ?: "Música"}", maxLines = 1, overflow = TextOverflow.Ellipsis, color = textBright, style = MaterialTheme.typography.labelMedium)
+                        Slider(value = backgroundMusicPosition.toFloat().coerceIn(0f, backgroundMusicDuration.coerceAtLeast(1).toFloat()), onValueChange = { backgroundMusicPosition = it.toInt(); backgroundMusicPlayer?.seekTo(it.toInt()) }, valueRange = 0f..backgroundMusicDuration.coerceAtLeast(1).toFloat())
+                    }
+                    IconButton(onClick = { backgroundMusicPlayer?.let { if (it.isPlaying) { it.pause(); backgroundMusicPlaying = false } else { it.start(); backgroundMusicPlaying = true } } }) { Text(if (backgroundMusicPlaying) "Ⅱ" else "▶", color = accentBlue) }
+                    IconButton(onClick = { backgroundMusicPlayer?.seekTo((backgroundMusicPosition + 10000).coerceAtMost(backgroundMusicDuration)); backgroundMusicPosition = (backgroundMusicPosition + 10000).coerceAtMost(backgroundMusicDuration) }) { Text("+10", color = accentBlue, style = MaterialTheme.typography.labelSmall) }
+                    IconButton(onClick = { backgroundMusicPlayer?.stop(); backgroundMusicPlayer?.release(); backgroundMusicPlayer = null; backgroundMusicFile = null; backgroundMusicPlaying = false }) { Text("×", color = accentBlue) }
                 }
             }
             if (showSearch) {
@@ -508,7 +527,9 @@ fun FileManagerHome() {
                                 } else if (file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) {
                                     editorFile = file
                                     editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" }
-                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mp3","ogg","wav","m4a","flac","aac","wma","opus","mid","midi")) {
+                                } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga")) {
+                                    backgroundMusicFile = file
+                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mid","midi")) {
                                     viewerFile = file
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                                     if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else if (file.extension.equals("rar", true)) { val cacheRoot = File(context.cacheDir, "rar_browse_" + file.nameWithoutExtension); Thread { try { cacheRoot.deleteRecursively(); cacheRoot.mkdirs(); Junrar.extract(file, cacheRoot); context.mainExecutor.execute { rarBrowseRoot = cacheRoot; rarBrowseCurrent = cacheRoot } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao abrir RAR: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
@@ -931,6 +952,13 @@ fun FileManagerHome() {
                 Text("Tamanho do texto (editor e lista)")
                 Slider(value = fontScalePref, onValueChange = { fontScalePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("font_scale", it).apply() }, valueRange = 0.7f..2.0f, steps = 12)
                 Text("${(fontScalePref * 100).toInt()}%")
+                Text("Idioma da interface")
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("Português (Brasil)", "Português (Portugal)", "Español", "English").forEach { language ->
+                        FilterChip(selected = appLanguage == language, onClick = { appLanguage = language; context.getSharedPreferences("fm_settings", 0).edit().putString("app_language", language).apply() }, label = { Text(when(language) { "Português (Brasil)" -> "PT-BR"; "Português (Portugal)" -> "PT-PT"; "Español" -> "ES"; else -> "EN" }) })
+                    }
+                }
+                Text("Idioma salvo. A tradução integral de todos os textos será aplicada progressivamente.")
                 Text("Cor / tema")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza", "Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").chunked(3).forEach { themeRow -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { themeRow.forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } } } }
                 Text("Personalização aplicada imediatamente e salva.")
@@ -988,6 +1016,50 @@ fun FileManagerHome() {
             }
             }
         }, confirmButton = { TextButton(onClick = { settingsDialog = false }) { Text("Fechar") } })
+    }
+
+    if (languageDialog) {
+        AlertDialog(onDismissRequest = { languageDialog = false }, title = { Text("Idioma / Language") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Português (Brasil)", "Português (Portugal)", "Español", "English").forEach { language ->
+                    FilterChip(selected = appLanguage == language, onClick = { appLanguage = language; context.getSharedPreferences("fm_settings", 0).edit().putString("app_language", language).apply(); languageDialog = false }, label = { Text(language) })
+                }
+            } },
+            confirmButton = { TextButton(onClick = { languageDialog = false }) { Text("Fechar") } })
+    }
+
+    LaunchedEffect(backgroundMusicFile) {
+        backgroundMusicPlayer?.release()
+        backgroundMusicPlayer = null
+        backgroundMusicPlaying = false
+        val selectedTrack = backgroundMusicFile
+        if (selectedTrack != null) {
+            try {
+                val mp = MediaPlayer()
+                backgroundMusicPlayer = mp
+                mp.setDataSource(selectedTrack.absolutePath)
+                mp.setOnPreparedListener { player ->
+                    backgroundMusicDuration = player.duration.coerceAtLeast(1)
+                    backgroundMusicPosition = 0
+                    player.start()
+                    backgroundMusicPlaying = true
+                }
+                mp.setOnCompletionListener { backgroundMusicPlaying = false; backgroundMusicPosition = backgroundMusicDuration }
+                mp.setOnErrorListener { player, _, _ -> player.release(); backgroundMusicPlayer = null; backgroundMusicPlaying = false; Toast.makeText(context, "Formato de áudio não suportado neste aparelho.", Toast.LENGTH_LONG).show(); true }
+                mp.prepareAsync()
+            } catch (e: Exception) {
+                backgroundMusicPlayer?.release()
+                backgroundMusicPlayer = null
+                backgroundMusicFile = null
+                Toast.makeText(context, "Não foi possível reproduzir: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    LaunchedEffect(backgroundMusicPlayer, backgroundMusicPlaying) {
+        while (backgroundMusicPlayer != null && backgroundMusicPlaying) {
+            backgroundMusicPosition = backgroundMusicPlayer?.currentPosition ?: 0
+            kotlinx.coroutines.delay(500)
+        }
     }
 
     if (renameTarget != null) {
@@ -1399,7 +1471,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
             }
             AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }, update = { it.setImageBitmap(thumbnail) }, modifier = Modifier.size(thumbnailSizePref.dp))
         } else {
-            Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue, modifier = Modifier.size(32.dp))
+            Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) accentBlue else accentBlue, modifier = Modifier.size(32.dp))
         }
         if (selectionMode || selected) {
             Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
