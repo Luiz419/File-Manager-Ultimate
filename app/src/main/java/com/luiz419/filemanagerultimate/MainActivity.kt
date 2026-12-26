@@ -174,6 +174,9 @@ fun FileManagerHome() {
     var compressionSources by remember { mutableStateOf<List<File>>(emptyList()) }
     var compressionDialog by remember { mutableStateOf(false) }
     var bulkDeleteConfirm by remember { mutableStateOf(false) }
+    var bulkRenameDialog by remember { mutableStateOf(false) }
+    var bulkRenamePrefix by remember { mutableStateOf("") }
+    var bulkRenameSuffix by remember { mutableStateOf("") }
     var renameText by remember { mutableStateOf("") }
     var createFolderDialog by remember { mutableStateOf(false) }
     var createTxtDialog by remember { mutableStateOf(false) }
@@ -454,6 +457,7 @@ fun FileManagerHome() {
                         TextButton(enabled = !transferInProgress, onClick = { selectedFiles.clear(); selectedFiles.addAll(listedFiles) }) { Text("Tudo") }
                         TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = false; selectedFiles.clear(); transferLabel = "Copiado para a área de transferência"; playUiSound(context, "select") }) { Text("Copiar") }
                         TextButton(enabled = !transferInProgress, onClick = { clipboardFiles.clear(); clipboardFiles.addAll(selectedFiles); clipboardCut = true; selectedFiles.clear(); transferLabel = "Recortado para mover"; playUiSound(context, "select") }) { Text("Recortar") }
+                        TextButton(enabled = !transferInProgress, onClick = { bulkRenameDialog = true }) { Text("Renomear lote") }
                         TextButton(enabled = !transferInProgress, onClick = { bulkDeleteConfirm = true }) { Text("Excluir") }
                         TextButton(enabled = !transferInProgress, onClick = { compressionSources = selectedFiles.toList(); compressionDialog = true }) { Text("Compactar") }
                         TextButton(onClick = { selectedFiles.clear() }) { Text("Limpar") }
@@ -543,6 +547,49 @@ fun FileManagerHome() {
     }
 
 
+
+    if (bulkRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { bulkRenameDialog = false },
+            title = { Text("Renomear em lote") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Adiciona prefixo/sufixo aos ${selectedFiles.size} itens selecionados. A extensão dos arquivos é preservada.")
+                    OutlinedTextField(value = bulkRenamePrefix, onValueChange = { bulkRenamePrefix = it }, label = { Text("Prefixo") }, singleLine = true)
+                    OutlinedTextField(value = bulkRenameSuffix, onValueChange = { bulkRenameSuffix = it }, label = { Text("Sufixo") }, singleLine = true)
+                    Text("Exemplo: foto + _backup + .jpg → foto_backup.jpg", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = (bulkRenamePrefix.isNotEmpty() || bulkRenameSuffix.isNotEmpty()) && !transferInProgress, onClick = {
+                    bulkRenameDialog = false
+                    val items = selectedFiles.toList()
+                    val prefix = bulkRenamePrefix
+                    val suffix = bulkRenameSuffix
+                    transferInProgress = true
+                    transferLabel = "Renomeando ${items.size} itens…"
+                    Thread {
+                        var successes = 0
+                        var failures = 0
+                        items.forEach { item ->
+                            val extension = if (item.isDirectory) "" else item.extension.takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
+                            val stem = if (item.isDirectory || extension.isEmpty()) item.name else item.name.removeSuffix(extension)
+                            val destination = File(item.parentFile, prefix + stem + suffix + extension)
+                            if (destination.absolutePath != item.absolutePath && !destination.exists() && item.renameTo(destination)) successes++ else failures++
+                        }
+                        context.mainExecutor.execute {
+                            transferInProgress = false
+                            transferLabel = "Renomeação: $successes sucesso(s), $failures falha(s)"
+                            selectedFiles.clear()
+                            refreshKey++
+                            Toast.makeText(context, transferLabel, Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
+                }) { Text("Renomear") }
+            },
+            dismissButton = { TextButton(onClick = { bulkRenameDialog = false }) { Text("Cancelar") } }
+        )
+    }
 
     if (bulkDeleteConfirm) {
         AlertDialog(
@@ -1290,7 +1337,10 @@ private fun HexEditorDialog(file: File, onDismiss: () -> Unit) {
 @Composable
 private fun ImageEditorDialog(file: File, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    var bitmap by remember(file.absolutePath) { mutableStateOf(decodeThumbnailBitmap(file, 1400)) }
+    var bitmap by remember(file.absolutePath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(file.absolutePath) {
+        bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeThumbnailBitmap(file, 900) }
+    }
     var rotation by remember(file.absolutePath) { mutableIntStateOf(0) }
     var quality by remember(file.absolutePath) { mutableIntStateOf(92) }
     var error by remember(file.absolutePath) { mutableStateOf("") }
