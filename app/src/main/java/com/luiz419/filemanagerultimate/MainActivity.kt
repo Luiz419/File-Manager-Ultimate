@@ -1548,12 +1548,12 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                         if (p == null || p !in 1..65535 || username.isBlank() || password.isBlank() || !File(rootPath).isDirectory) {
                             resultText = "Porta, credenciais ou pasta inválidas."
                         } else {
-                            prefs.edit().putInt("port", p).putString("user", username).putString("password", password).putString("root", rootPath).apply()
+                            prefs.edit().putInt("port", p).putString("user", username).putString("password", password).putString("root", rootPath).putBoolean("server_active", true).apply()
                             context.startService(Intent(context, FtpServerService::class.java).putExtra("action", "start"))
                             resultText = "Servidor solicitado em " + getLocalFtpIp() + ":" + p
                         }
                     }) { Text("Iniciar") }
-                    OutlinedButton(onClick = { context.startService(Intent(context, FtpServerService::class.java).putExtra("action", "stop")); resultText = "Servidor parado." }) { Text("Parar") }
+                    OutlinedButton(onClick = { context.startService(Intent(context, FtpServerService::class.java).putExtra("action", "stop")); prefs.edit().putBoolean("server_active", false).apply(); onServerStatus("FTP parado • porta $portText"); resultText = "Servidor parado." }) { Text("Parar") }
                 }
                 Text("OUTRO APARELHO • CLIENTE FTP", color = accentBlue, style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(profileName, { profileName = it }, label = { Text("Nome para salvar conexão") }, singleLine = true)
@@ -1618,14 +1618,14 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                 OutlinedButton(onClick = { val p=remotePort.toIntOrNull(); Thread { val result=performFtpAction(host,p,remoteUser,remotePassword,"mkdir",remotePath,localPath,remoteTargetPath); context.mainExecutor.execute { resultText=result } }.start() }, enabled = remotePath.isNotBlank() && host.isNotBlank() && (remotePort.toIntOrNull() ?: 0) in 1..65535) { Text("Criar pasta remota") }
                 if (profiles.isNotBlank()) {
                     Text("PERFIS SALVOS", style = MaterialTheme.typography.titleSmall)
-                    profiles.split("\\n").filter { it.isNotBlank() }.forEach { profile ->
+                    profiles.split("\n").filter { it.isNotBlank() }.forEach { profile ->
                         val fields = profile.split("|")
                         if (fields.size >= 5) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(fields[0] + " • " + fields[1] + ":" + fields[2], modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { profileName=fields[0]; host=fields[1]; remotePort=fields[2]; remoteUser=fields[3]; remotePassword=fields[4] }) { Text("Usar") }
                                 TextButton(onClick = {
-                                    profiles = profiles.split("\\n").filter { it != profile }.joinToString("\\n")
+                                    profiles = profiles.split("\n").filter { it != profile }.joinToString("\n")
                                     context.getSharedPreferences("ftp_saved_connections", 0).edit().putString("data", profiles).apply()
                                 }) { Text("Remover") }
                             }
