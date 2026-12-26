@@ -97,7 +97,8 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("fm_settings", 0)
         smoothAnimationsEnabled = prefs.getBoolean("smooth_animations", true)
         thumbnailSizePref = prefs.getFloat("thumbnail_size", 36f).coerceIn(28f, 64f)
-        if (prefs.getBoolean("ui_sounds", true) && prefs.getBoolean("startup_sound", true)) playStartupSound(this)
+        // O som de inicialização deve tocar somente na abertura real do app, não em recriações por rotação.
+        if (savedInstanceState == null && prefs.getBoolean("ui_sounds", true) && prefs.getBoolean("startup_sound", true)) playStartupSound(this)
         setContent {
             applyColorTheme(prefs.getString("color_theme", "Azul") ?: "Azul")
             applyAccentPreset(prefs.getString("accent_preset", "Azul") ?: "Azul")
