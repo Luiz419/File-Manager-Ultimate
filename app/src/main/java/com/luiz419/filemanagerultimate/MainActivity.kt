@@ -1656,7 +1656,7 @@ private fun playUiSound(context: android.content.Context, event: String = "click
     try {
         val soundRes = R.raw.lateralhud
         val player = MediaPlayer.create(context, soundRes) ?: return
-        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)
+        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.35f).coerceIn(0f, 1.5f)
         player.setVolume(volume, volume)
         player.setOnCompletionListener { mp -> mp.release() }
         player.setOnErrorListener { mp, _, _ -> mp.release(); true }
