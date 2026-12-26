@@ -1608,7 +1608,7 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                 remoteEntries.forEach { entry ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(entry, modifier = Modifier.weight(1f).clickable { val name=entry.removePrefix("[DIR] ").removePrefix("[FILE] "); if(entry.startsWith("[DIR]")) remotePath=remotePath.trimEnd('/') + "/" + name else remotePath=remotePath.trimEnd('/') + "/" + name; localPath=Environment.getExternalStorageDirectory().absolutePath + "/" + name })
-                        if(entry.startsWith("[FILE]")) TextButton(onClick = { val p=remotePort.toIntOrNull(); val name=entry.removePrefix("[FILE] "); val remote=remotePath.trimEnd("/") + "/" + name; val local=Environment.getExternalStorageDirectory().absolutePath + "/" + name; Thread { val msg=performFtpAction(host,p,remoteUser,remotePassword,"download",remote,local,""); context.mainExecutor.execute { resultText=msg } }.start() }) { Text("Baixar") }
+                        if(entry.startsWith("[FILE]")) TextButton(onClick = { val p=remotePort.toIntOrNull(); val name=entry.removePrefix("[FILE] "); val remote=remotePath.trimEnd('/') + "/" + name; val local=Environment.getExternalStorageDirectory().absolutePath + "/" + name; Thread { val msg=performFtpAction(host,p,remoteUser,remotePassword,"download",remote,local,""); context.mainExecutor.execute { resultText=msg } }.start() }) { Text("Baixar") }
                     }
                 }
                 OutlinedTextField(localPath, { localPath = it }, label = { Text("Caminho local para upload/download") }, singleLine = true)
