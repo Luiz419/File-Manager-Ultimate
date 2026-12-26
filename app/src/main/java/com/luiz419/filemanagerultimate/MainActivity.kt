@@ -111,7 +111,8 @@ private var accentBlue by mutableStateOf(Color(0xFF42A5F5))
 private var textBright by mutableStateOf(Color(0xFFEAF2F8))
 private var themeIsLight by mutableStateOf(false)
 private var smoothAnimationsEnabled by mutableStateOf(true)
-private var thumbnailSizePref by mutableStateOf(36f)\nprivate var folderTint by mutableStateOf(Color(0xFFFFC857))
+private var thumbnailSizePref by mutableStateOf(36f)
+private var folderTint by mutableStateOf(Color(0xFFFFC857))
 
 private fun applyAccentPreset(name: String) { accentBlue = when (name) {
     "Azul" -> Color(0xFF42A5F5); "Amarelo" -> Color(0xFFFFD600); "Verde" -> Color(0xFF69F0AE)
@@ -989,9 +990,9 @@ fun FileManagerHome() {
                 Text("Volume dos sons: ${(soundVolume * 100).toInt()}% (amplificado)")
                 Slider(
                     value = soundVolume.coerceIn(0f, 1.5f),
-                    onValueChange = { soundVolume = it.coerceIn(0f, 1f) },
+                    onValueChange = { soundVolume = it.coerceIn(0f, 1.5f) },
                     onValueChangeFinished = {
-                        context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume.coerceIn(0f, 1f)).apply()
+                        context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume.coerceIn(0f, 1.5f)).apply()
                     },
                     valueRange = 0f..1.5f,
                     colors = SliderDefaults.colors(
