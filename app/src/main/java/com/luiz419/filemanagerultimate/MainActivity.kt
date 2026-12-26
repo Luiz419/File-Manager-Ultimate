@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
         }
         smoothAnimationsEnabled = prefs.getBoolean("smooth_animations", true)
         // Eleva o volume padrão dos efeitos; o usuário ainda pode ajustá-lo nas configurações.
-        prefs.edit().putFloat("sound_volume", 1.5f).apply()
+        if (!prefs.getBoolean("sound_volume_boosted", false)) { prefs.edit().putFloat("sound_volume", 1.5f).putBoolean("sound_volume_boosted", true).apply() }
         thumbnailSizePref = prefs.getFloat("thumbnail_size", 36f).coerceIn(28f, 64f)
         // O som de inicialização deve tocar somente na abertura real do app, não em recriações por rotação.
         if (savedInstanceState == null && prefs.getBoolean("ui_sounds", true) && prefs.getBoolean("startup_sound", true)) playStartupSound(this)
