@@ -111,7 +111,7 @@ private var accentBlue by mutableStateOf(Color(0xFF42A5F5))
 private var textBright by mutableStateOf(Color(0xFFEAF2F8))
 private var themeIsLight by mutableStateOf(false)
 private var smoothAnimationsEnabled by mutableStateOf(true)
-private var thumbnailSizePref by mutableStateOf(36f)
+private var thumbnailSizePref by mutableStateOf(36f)\nprivate var folderTint by mutableStateOf(Color(0xFFFFC857))
 
 private fun applyAccentPreset(name: String) { accentBlue = when (name) {
     "Azul" -> Color(0xFF42A5F5); "Amarelo" -> Color(0xFFFFD600); "Verde" -> Color(0xFF69F0AE)
@@ -210,7 +210,7 @@ fun FileManagerHome() {
     var settingsDialog by remember { mutableStateOf(false) }
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
     var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
-    var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)) }
+    var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.35f).coerceIn(0f, 1.5f)) }
     var appLanguage by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("app_language", "Português (Brasil)") ?: "Português (Brasil)") }
     var languageDialog by remember { mutableStateOf(false) }
     var backgroundMusicFile by remember { mutableStateOf<File?>(null) }
@@ -428,14 +428,12 @@ fun FileManagerHome() {
                 }
             }
             if (backgroundMusicFile != null) {
-                Row(Modifier.fillMaxWidth().background(panelDark.copy(alpha = 0.94f)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("♫ ${backgroundMusicFile?.name ?: "Música"}", maxLines = 1, overflow = TextOverflow.Ellipsis, color = textBright, style = MaterialTheme.typography.labelMedium)
-                        Slider(value = backgroundMusicPosition.toFloat().coerceIn(0f, backgroundMusicDuration.coerceAtLeast(1).toFloat()), onValueChange = { backgroundMusicPosition = it.toInt(); backgroundMusicPlayer?.seekTo(it.toInt()) }, valueRange = 0f..backgroundMusicDuration.coerceAtLeast(1).toFloat())
-                    }
-                    IconButton(onClick = { backgroundMusicPlayer?.let { if (it.isPlaying) { it.pause(); backgroundMusicPlaying = false } else { it.start(); backgroundMusicPlaying = true } } }) { Text(if (backgroundMusicPlaying) "Ⅱ" else "▶", color = accentBlue) }
-                    IconButton(onClick = { backgroundMusicPlayer?.seekTo((backgroundMusicPosition + 10000).coerceAtMost(backgroundMusicDuration)); backgroundMusicPosition = (backgroundMusicPosition + 10000).coerceAtMost(backgroundMusicDuration) }) { Text("+10", color = accentBlue, style = MaterialTheme.typography.labelSmall) }
-                    IconButton(onClick = { backgroundMusicPlayer?.stop(); backgroundMusicPlayer?.release(); backgroundMusicPlayer = null; backgroundMusicFile = null; backgroundMusicPlaying = false }) { Text("×", color = accentBlue) }
+                Row(Modifier.fillMaxWidth().height(42.dp).background(panelDark.copy(alpha = 0.94f)).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("♫", color = accentBlue, modifier = Modifier.padding(horizontal = 3.dp))
+                    Text(backgroundMusicFile?.name ?: "Música", maxLines = 1, overflow = TextOverflow.Ellipsis, color = textBright, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                    IconButton(modifier = Modifier.size(34.dp), onClick = { backgroundMusicPlayer?.let { if (it.isPlaying) { it.pause(); backgroundMusicPlaying = false } else { it.start(); backgroundMusicPlaying = true } } }) { Text(if (backgroundMusicPlaying) "Ⅱ" else "▶", color = accentBlue) }
+                    IconButton(modifier = Modifier.size(34.dp), onClick = { backgroundMusicPlayer?.seekTo((backgroundMusicPosition + 10000).coerceAtMost(backgroundMusicDuration)); backgroundMusicPosition = (backgroundMusicPosition + 10000).coerceAtMost(backgroundMusicDuration) }) { Text("+10", color = accentBlue, style = MaterialTheme.typography.labelSmall) }
+                    IconButton(modifier = Modifier.size(34.dp), onClick = { backgroundMusicPlayer?.stop(); backgroundMusicPlayer?.release(); backgroundMusicPlayer = null; backgroundMusicFile = null; backgroundMusicPlaying = false }) { Text("×", color = accentBlue) }
                 }
             }
             if (showSearch) {
@@ -470,7 +468,7 @@ fun FileManagerHome() {
                 Text("${listedFiles.size} itens", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
             }
             if (selectedFiles.isNotEmpty() || clipboardFiles.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().background(panelDark).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(max = 46.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()).background(panelDark).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (selectedFiles.isNotEmpty()) {
                         Text("${selectedFiles.size} selecionado(s)", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
                         TextButton(enabled = !transferInProgress, onClick = { selectedFiles.clear(); selectedFiles.addAll(listedFiles) }) { Text("Tudo") }
@@ -670,7 +668,7 @@ fun FileManagerHome() {
                         var expanded by remember(item.absolutePath) { mutableStateOf(false) }
                         Row(Modifier.fillMaxWidth().background(panelDark, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(Modifier.weight(1f).clickable { playUiSound(context, "enter"); if (item.isDirectory) rarBrowseCurrent = item else openFile(context, item) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = if (item.isDirectory) Color(0xFFFFC857) else accentBlue)
+                                Icon(if (item.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile, null, tint = if (item.isDirectory) folderTint else accentBlue)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) { Text(item.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (item.isDirectory) "Pasta" else readableSize(item.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall) }
                                 Text("Abrir", color = accentBlue, style = MaterialTheme.typography.labelSmall)
@@ -821,7 +819,7 @@ fun FileManagerHome() {
                                     }.padding(vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(if (kind == "DIR") Icons.Default.Folder else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (kind == "DIR") Color(0xFFFFC857) else accentBlue)
+                                    Icon(if (kind == "DIR") Icons.Default.Folder else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (kind == "DIR") folderTint else accentBlue)
                                     Spacer(Modifier.width(8.dp))
                                     Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = textBright)
                                     Text("Abrir", color = accentBlue, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp))
@@ -962,6 +960,12 @@ fun FileManagerHome() {
                 Text("Cor / tema")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza", "Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").chunked(3).forEach { themeRow -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { themeRow.forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } } } }
                 Text("Personalização aplicada imediatamente e salva.")
+                Text("Cor independente das pastas")
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("Amarelo" to Color(0xFFFFC857), "Roxo" to Color(0xFFCE93D8), "Vermelho" to Color(0xFFFF5252), "Azul" to Color(0xFF42A5F5), "Verde" to Color(0xFF69F0AE), "Branco" to Color(0xFFECEFF1), "Laranja" to Color(0xFFFFB74D)).forEach { (label, tint) ->
+                        FilterChip(selected = folderTint == tint, onClick = { folderTint = tint; context.getSharedPreferences("fm_settings", 0).edit().putString("folder_tint", label).apply() }, label = { Text(label) })
+                    }
+                }
                 Text("Cor de destaque personalizada")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Azul", "Amarelo", "Verde", "Rosa", "Laranja", "Ciano", "Branco", "Vermelho").chunked(4).forEach { palette ->
@@ -982,14 +986,14 @@ fun FileManagerHome() {
                     Text("Sons da interface", modifier = Modifier.weight(1f))
                     Switch(checked = uiSounds, onCheckedChange = { uiSounds = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("ui_sounds", it).apply() })
                 }
-                Text("Volume dos sons: ${(soundVolume * 100).toInt()}%")
+                Text("Volume dos sons: ${(soundVolume * 100).toInt()}% (amplificado)")
                 Slider(
-                    value = soundVolume.coerceIn(0f, 1f),
+                    value = soundVolume.coerceIn(0f, 1.5f),
                     onValueChange = { soundVolume = it.coerceIn(0f, 1f) },
                     onValueChangeFinished = {
                         context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume.coerceIn(0f, 1f)).apply()
                     },
-                    valueRange = 0f..1f,
+                    valueRange = 0f..1.5f,
                     colors = SliderDefaults.colors(
                         thumbColor = accentBlue,
                         activeTrackColor = accentBlue,
@@ -1471,7 +1475,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
             }
             AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }, update = { it.setImageBitmap(thumbnail) }, modifier = Modifier.size(thumbnailSizePref.dp))
         } else {
-            Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) accentBlue else accentBlue, modifier = Modifier.size(32.dp))
+            Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) folderTint else accentBlue, modifier = Modifier.size(32.dp))
         }
         if (selectionMode || selected) {
             Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
