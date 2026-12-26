@@ -524,7 +524,7 @@ fun FileManagerHome() {
                                     folderStack.add(currentFolder)
                                     currentFolder = file
                                     refreshKey++
-                                } else if (file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) {
+                                } else if (file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg")) {
                                     editorFile = file
                                     editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" }
                                 } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga")) {
@@ -1486,7 +1486,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
             if (!file.isDirectory && file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                 DropdownMenuItem(text = { Text("Extrair aqui / abrir arquivo compactado") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
-            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
+            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
             DropdownMenuItem(text = { Text("Editor hexadecimal") }, onClick = { menuExpanded = false; onHex() })
             DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })
             DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })
