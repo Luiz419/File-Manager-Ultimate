@@ -97,7 +97,11 @@ class MainActivity : ComponentActivity() {
         smoothAnimationsEnabled = prefs.getBoolean("smooth_animations", true)
         thumbnailSizePref = prefs.getFloat("thumbnail_size", 36f).coerceIn(28f, 64f)
         if (prefs.getBoolean("ui_sounds", true) && prefs.getBoolean("startup_sound", true)) playStartupSound(this)
-        setContent { applyColorTheme(prefs.getString("color_theme", "Azul") ?: "Azul"); FileManagerTheme { FileManagerHome() } }
+        setContent {
+            applyColorTheme(prefs.getString("color_theme", "Azul") ?: "Azul")
+            applyAccentPreset(prefs.getString("accent_preset", "Azul") ?: "Azul")
+            FileManagerTheme { FileManagerHome() }
+        }
     }
 }
 
@@ -108,6 +112,12 @@ private var textBright by mutableStateOf(Color(0xFFEAF2F8))
 private var themeIsLight by mutableStateOf(false)
 private var smoothAnimationsEnabled by mutableStateOf(true)
 private var thumbnailSizePref by mutableStateOf(36f)
+
+private fun applyAccentPreset(name: String) { accentBlue = when (name) {
+    "Azul" -> Color(0xFF42A5F5); "Amarelo" -> Color(0xFFFFD600); "Verde" -> Color(0xFF69F0AE)
+    "Rosa" -> Color(0xFFF48FB1); "Laranja" -> Color(0xFFFFB74D); "Ciano" -> Color(0xFF4DD0E1)
+    "Branco" -> Color(0xFFECEFF1); "Vermelho" -> Color(0xFFFF5252); else -> Color(0xFF42A5F5)
+} }
 
 private fun applyColorTheme(name: String) { themeIsLight = name == "Claro"; when (name) {
 "Roxo" -> { appDark=Color(0xFF170F24); panelDark=Color(0xFF281B3A); accentBlue=Color(0xFFCE93D8); textBright=Color(0xFFF5EAF8) }
@@ -173,6 +183,7 @@ fun FileManagerHome() {
     var imageEditorFile by remember { mutableStateOf<File?>(null) }
     var hexEditorFile by remember { mutableStateOf<File?>(null) }
     var viewMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("view_mode", "Lista") ?: "Lista") }
+    var sortMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("sort_mode", "Nome") ?: "Nome") }
     var fontScalePref by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("font_scale", 1f)) }
     var menuExpanded by remember { mutableStateOf(false) }
     val selectedFiles = remember { mutableStateListOf<File>() }
@@ -303,7 +314,14 @@ fun FileManagerHome() {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             (currentFolder.listFiles()?.toList() ?: emptyList())
                 .filter { (showHidden || !it.name.startsWith(".")) && it.name.contains(searchText, ignoreCase = true) }
-                .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+                .sortedWith(Comparator { a, b ->
+                    if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
+                    when (sortMode) {
+                        "Tamanho" -> b.length().compareTo(a.length()).takeIf { it != 0 } ?: a.name.compareTo(b.name, ignoreCase = true)
+                        "Data" -> b.lastModified().compareTo(a.lastModified()).takeIf { it != 0 } ?: a.name.compareTo(b.name, ignoreCase = true)
+                        else -> a.name.compareTo(b.name, ignoreCase = true)
+                    }
+                })
         }
     }
 
@@ -853,6 +871,12 @@ fun FileManagerHome() {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lista compacta", modifier = Modifier.weight(1f)); Switch(checked = compactRows, onCheckedChange = { compactRows = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("compact_rows", it).apply() }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar tamanho dos arquivos", modifier = Modifier.weight(1f)); Switch(checked = showFileSize, onCheckedChange = { showFileSize = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_file_size", it).apply() }) }
+                Text("Ordenar arquivos")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Nome", "Tamanho", "Data").forEach { option ->
+                        FilterChip(selected = sortMode == option, onClick = { sortMode = option; context.getSharedPreferences("fm_settings", 0).edit().putString("sort_mode", option).apply(); refreshKey++ }, label = { Text(option) })
+                    }
+                }
                 Text("Modo de exibição")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Lista", "Compacta").forEach { mode -> FilterChip(selected = viewMode == mode, onClick = { viewMode = mode; compactRows = mode == "Compacta"; context.getSharedPreferences("fm_settings", 0).edit().putString("view_mode", mode).putBoolean("compact_rows", compactRows).apply() }, label = { Text(mode) }) }
@@ -863,6 +887,16 @@ fun FileManagerHome() {
                 Text("Cor / tema")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza", "Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").chunked(3).forEach { themeRow -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { themeRow.forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } } } }
                 Text("Personalização aplicada imediatamente e salva.")
+                Text("Cor de destaque personalizada")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Azul", "Amarelo", "Verde", "Rosa", "Laranja", "Ciano", "Branco", "Vermelho").chunked(4).forEach { palette ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { palette.forEach { colorName ->
+                            FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("accent_preset", "Azul") ?: "Azul") == colorName,
+                                onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("accent_preset", colorName).apply(); applyAccentPreset(colorName) },
+                                label = { Text(colorName) })
+                        } }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Animações suaves", modifier = Modifier.weight(1f)); Switch(checked = smoothAnimationsEnabled, onCheckedChange = { smoothAnimationsEnabled = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("smooth_animations", it).apply() }) }
                 Text("Tamanho das miniaturas: ${thumbnailSizePref.toInt()} dp")
                 Slider(value = thumbnailSizePref, onValueChange = { thumbnailSizePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("thumbnail_size", it).apply() }, valueRange = 28f..64f, steps = 8)
