@@ -16,6 +16,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
@@ -24,6 +26,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -62,6 +66,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -829,10 +834,10 @@ fun FileManagerHome() {
         AlertDialog(onDismissRequest = { settingsDialog = false }, title = { Text("Configurações") }, text = {
             AnimatedVisibility(
                 visible = true,
-                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 6 }) + expandVertically(),
-                exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 6 }) + shrinkVertically()
+                enter = fadeIn(animationSpec = tween(180)) + slideInVertically(animationSpec = tween(180), initialOffsetY = { it / 8 }) + expandVertically(animationSpec = tween(180)),
+                exit = fadeOut(animationSpec = tween(140)) + slideOutVertically(animationSpec = tween(140), targetOffsetY = { it / 8 }) + shrinkVertically(animationSpec = tween(140))
             ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.animateContentSize(animationSpec = tween(180)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lista compacta", modifier = Modifier.weight(1f)); Switch(checked = compactRows, onCheckedChange = { compactRows = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("compact_rows", it).apply() }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar tamanho dos arquivos", modifier = Modifier.weight(1f)); Switch(checked = showFileSize, onCheckedChange = { showFileSize = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_file_size", it).apply() }) }
@@ -1011,8 +1016,10 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
 @Composable
 private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, fontScalePref: Float, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val rowColor by animateColorAsState(targetValue = if (selected) Color(0xFF243D52) else panelDark.copy(alpha = 0.42f), animationSpec = tween(180), label = "fileRowColor")
+    val rowScale by animateFloatAsState(targetValue = if (selected) 1.015f else 1f, animationSpec = tween(180), label = "fileRowScale")
     Row(
-        Modifier.fillMaxWidth().background(if (selected) Color(0xFF243D52) else panelDark.copy(alpha = 0.42f), RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = rowScale; scaleY = rowScale }.animateContentSize(animationSpec = tween(180)).background(rowColor, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
