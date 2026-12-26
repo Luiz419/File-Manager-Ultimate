@@ -1526,6 +1526,7 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
     var remotePassword by remember { mutableStateOf("") }
     var profileName by remember { mutableStateOf("") }
     var resultText by remember { mutableStateOf("") }
+    val remoteEntries = remember { mutableStateListOf<String>() }
     var remotePath by remember { mutableStateOf("/") }
     var remoteTargetPath by remember { mutableStateOf("") }
     var localPath by remember { mutableStateOf(Environment.getExternalStorageDirectory().absolutePath + "/ftp_download.bin") }
@@ -1566,7 +1567,7 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                         resultText = "Preencha nome, host, porta e usuário."
                     } else {
                         val row = listOf(profileName, host, p.toString(), remoteUser, remotePassword).joinToString("|")
-                        profiles = (profiles.split("\\n").filter { it.isNotBlank() && !it.startsWith(profileName + "|") } + row).joinToString("\\n")
+                        profiles = (profiles.split("\n").filter { it.isNotBlank() && !it.startsWith(profileName + "|") } + row).joinToString("\n")
                         context.getSharedPreferences("ftp_saved_connections", 0).edit().putString("data", profiles).apply()
                         resultText = "Perfil salvo. Conectando…"
                         Thread {
@@ -1577,10 +1578,11 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                                     if (!ftp.login(remoteUser, remotePassword)) throw IllegalStateException("Login recusado")
                                     ftp.enterLocalPassiveMode()
                                     ftp.setFileType(org.apache.commons.net.ftp.FTP.BINARY_FILE_TYPE)
-                                    val files: Array<org.apache.commons.net.ftp.FTPFile> = ftp.listFiles()
-                                    val entries: String = files.joinToString(separator = "\n") { item ->
+                                    val files: Array<org.apache.commons.net.ftp.FTPFile> = ftp.listFiles(remotePath)
+                                    val entries: String = files.filter { it.name != "." && it.name != ".." }.joinToString(separator = "\n") { item ->
                                         (if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name
                                     }
+                                    context.mainExecutor.execute { remoteEntries.clear(); remoteEntries.addAll(files.filter { it.name != "." && it.name != ".." }.map { (if (it.isDirectory) "[DIR] " else "[FILE] ") + it.name })
                                     ftp.logout()
                                     "Conectado em $host:$p\n${if (entries.isEmpty()) "(pasta vazia)" else entries}"
                                 } finally {
@@ -1593,6 +1595,16 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                 }) { Text("Salvar e conectar") }
                 Text("GERENCIAR ARQUIVOS REMOTOS", color = accentBlue, style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(remotePath, { remotePath = it }, label = { Text("Caminho remoto (arquivo ou pasta)") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { val p=remotePort.toIntOrNull(); Thread { val ftp=FTPClient(); val message=try { ftp.connect(host.trim(), p!!); if (!ftp.login(remoteUser, remotePassword)) error("Login recusado"); ftp.enterLocalPassiveMode(); val rows=ftp.listFiles(remotePath); val formatted=rows.filter { it.name != "." && it.name != ".." }.map { (if (it.isDirectory) "[DIR] " else "[FILE] ") + it.name }; context.mainExecutor.execute { remoteEntries.clear(); remoteEntries.addAll(formatted); resultText="Listagem atualizada: ${formatted.size} item(ns)" }; "Listagem concluída" } catch(e:Exception) { "Erro: ${e.message}" } finally { try { if(ftp.isConnected) ftp.disconnect() } catch(_:Exception){} }; context.mainExecutor.execute { resultText=message } }.start() }, enabled = host.isNotBlank() && (remotePort.toIntOrNull() ?: 0) in 1..65535) { Text("Listar/atualizar") }
+                    OutlinedButton(onClick = { remotePath=remotePath.substringBeforeLast("/", "").ifBlank { "/" } }, enabled = remotePath != "/") { Text("Pasta anterior") }
+                }
+                remoteEntries.forEach { entry ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(entry, modifier = Modifier.weight(1f).clickable { val name=entry.removePrefix("[DIR] ").removePrefix("[FILE] "); if(entry.startsWith("[DIR]")) remotePath=remotePath.trimEnd("/") + "/" + name else remotePath=remotePath.trimEnd("/") + "/" + name; localPath=Environment.getExternalStorageDirectory().absolutePath + "/" + name })
+                        if(entry.startsWith("[FILE]")) TextButton(onClick = { val p=remotePort.toIntOrNull(); val name=entry.removePrefix("[FILE] "); val remote=remotePath.trimEnd("/") + "/" + name; val local=Environment.getExternalStorageDirectory().absolutePath + "/" + name; Thread { val msg=performFtpAction(host,p,remoteUser,remotePassword,"download",remote,local,""); context.mainExecutor.execute { resultText=msg } }.start() }) { Text("Baixar") }
+                    }
+                }
                 OutlinedTextField(localPath, { localPath = it }, label = { Text("Caminho local para upload/download") }, singleLine = true)
                 OutlinedTextField(remoteTargetPath, { remoteTargetPath = it }, label = { Text("Destino remoto (renomear/mover)") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
