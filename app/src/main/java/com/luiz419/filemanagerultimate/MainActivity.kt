@@ -1051,6 +1051,77 @@ fun FileManagerHome() {
 }
 }
 
+
+private fun trimMediaSegment(input: File, output: File, startMs: Long, endMs: Long, includeVideoSync: Boolean): String {
+    if (startMs < 0L || endMs <= startMs) return "Intervalo de corte inválido."
+    var extractor: android.media.MediaExtractor? = null
+    var muxer: android.media.MediaMuxer? = null
+    try {
+        extractor = android.media.MediaExtractor()
+        extractor.setDataSource(input.absolutePath)
+        val trackMap = mutableMapOf<Int, Int>()
+        val trackFormats = mutableMapOf<Int, android.media.MediaFormat>()
+        var hasVideoTrack = false
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("audio/") || (includeVideoSync && mime.startsWith("video/"))) {
+                val outTrack = (muxer ?: run {
+                    output.parentFile?.mkdirs()
+                    android.media.MediaMuxer(output.absolutePath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
+                }).addTrack(format)
+                trackMap[i] = outTrack
+                trackFormats[i] = format
+                if (mime.startsWith("video/")) hasVideoTrack = true
+                extractor.selectTrack(i)
+            }
+        }
+        if (trackMap.isEmpty()) return "Não há faixa de áudio/vídeo compatível com o muxer MP4."
+        if (includeVideoSync && !hasVideoTrack) return "O arquivo não contém faixa de vídeo."
+        val activeMuxer = muxer ?: return "Não foi possível inicializar o exportador."
+        activeMuxer.start()
+        val startUs = startMs * 1000L
+        val endUs = endMs * 1000L
+        extractor.seekTo(startUs, android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        var firstTimestampUs: Long? = null
+        var samplesWritten = 0
+        val maxBuffer = trackFormats.values.maxOfOrNull { format ->
+            if (format.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(64 * 1024) else 1024 * 1024
+        }?.coerceAtMost(8 * 1024 * 1024) ?: 1024 * 1024
+        val buffer = java.nio.ByteBuffer.allocateDirect(maxBuffer)
+        val info = android.media.MediaCodec.BufferInfo()
+        while (true) {
+            val sourceTrack = extractor.sampleTrackIndex
+            if (sourceTrack < 0) break
+            val sampleTime = extractor.sampleTime
+            if (sampleTime > endUs) break
+            val mime = trackFormats[sourceTrack]?.getString(android.media.MediaFormat.KEY_MIME) ?: ""
+            val keepPreStartSync = includeVideoSync && mime.startsWith("video/")
+            if (sampleTime >= startUs || keepPreStartSync) {
+                buffer.clear()
+                val size = extractor.readSampleData(buffer, 0)
+                if (size < 0) break
+                val base = firstTimestampUs ?: sampleTime.also { firstTimestampUs = it }
+                info.set(0, size, (sampleTime - base).coerceAtLeast(0L), extractor.sampleFlags)
+                buffer.position(0)
+                buffer.limit(size)
+                activeMuxer.writeSampleData(trackMap[sourceTrack] ?: break, buffer, info)
+                samplesWritten++
+            }
+            if (!extractor.advance()) break
+        }
+        activeMuxer.stop()
+        if (samplesWritten == 0) { output.delete(); return "Nenhuma amostra dentro do intervalo escolhido." }
+        return "Trecho exportado: ${output.name}"
+    } catch (e: Exception) {
+        output.delete()
+        return "Falha ao exportar trecho (codec/container pode não ser compatível): ${e.message}"
+    } finally {
+        try { muxer?.release() } catch (_: Exception) {}
+        try { extractor?.release() } catch (_: Exception) {}
+    }
+}
+
 @Composable
 private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: () -> Unit) {
     val context = LocalContext.current
@@ -1108,7 +1179,15 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
                         OutlinedButton(onClick = { segmentEnd = mediaPosition }) { Text("Marcar fim") }
                         Button(onClick = { if (videoView?.isPlaying == true) videoView?.pause() else videoView?.start() }) { Text("Play/Pause") }
                     }
-                    Text("Trecho marcado: ${segmentStart / 1000}s – ${segmentEnd / 1000}s • controles de navegação; exportação de corte ainda não habilitada.", color = Color(0xFFCFD8DC), style = MaterialTheme.typography.bodySmall)
+                    Text("Trecho marcado: ${segmentStart / 1000}s – ${segmentEnd / 1000}s", color = Color(0xFFCFD8DC), style = MaterialTheme.typography.bodySmall)
+                    Button(enabled = segmentEnd > segmentStart, modifier = Modifier.fillMaxWidth(), onClick = {
+                        val startMs = segmentStart.toLong(); val endMs = segmentEnd.toLong()
+                        val output = File(file.parentFile, file.nameWithoutExtension + "_corte_${startMs}-${endMs}.mp4")
+                        Thread {
+                            val result = trimMediaSegment(file, output, startMs, endMs, includeVideoSync = true)
+                            context.mainExecutor.execute { Toast.makeText(context, result, Toast.LENGTH_LONG).show() }
+                        }.start()
+                    }) { Text("Exportar trecho MP4") }
                     if (mediaError.isNotBlank()) Text(mediaError, color = Color(0xFFFF8A80))
                 }
                  "mp3", "ogg", "wav", "m4a", "flac", "aac", "wma", "opus", "mid", "midi" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -1139,7 +1218,15 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
                         OutlinedButton(enabled = audioPrepared, onClick = { segmentStart = mediaPosition }) { Text("Marcar início") }
                         OutlinedButton(enabled = audioPrepared, onClick = { segmentEnd = mediaPosition }) { Text("Marcar fim") }
                     }
-                    Text("Trecho marcado: ${segmentStart / 1000}s – ${segmentEnd / 1000}s • exportação de corte ainda não habilitada.", color = Color(0xFFCFD8DC), style = MaterialTheme.typography.bodySmall)
+                    Text("Trecho marcado: ${segmentStart / 1000}s – ${segmentEnd / 1000}s", color = Color(0xFFCFD8DC), style = MaterialTheme.typography.bodySmall)
+                    Button(enabled = audioPrepared && segmentEnd > segmentStart, modifier = Modifier.fillMaxWidth(), onClick = {
+                        val startMs = segmentStart.toLong(); val endMs = segmentEnd.toLong()
+                        val output = File(file.parentFile, file.nameWithoutExtension + "_corte_${startMs}-${endMs}.m4a")
+                        Thread {
+                            val result = trimMediaSegment(file, output, startMs, endMs, includeVideoSync = false)
+                            context.mainExecutor.execute { Toast.makeText(context, result, Toast.LENGTH_LONG).show() }
+                        }.start()
+                    }) { Text("Exportar trecho M4A") }
                 }
                 else -> Text("Formato não suportado pelo visualizador interno", color = Color.White)
             }
