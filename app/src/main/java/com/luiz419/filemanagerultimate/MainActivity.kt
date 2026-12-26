@@ -359,6 +359,7 @@ fun FileManagerHome() {
                 Column {
                 Text("File Manager Ultimate", modifier = Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
                 NavigationDrawerItem(label = { Text("Início • armazenamento") }, selected = false, icon = { Icon(Icons.Default.Home, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; currentFolder = Environment.getExternalStorageDirectory(); folderStack.clear(); refreshKey++ })
+                NavigationDrawerItem(label = { Text("Lixeira • recuperar arquivos") }, selected = false, icon = { Icon(Icons.Default.Delete, null) }, onClick = { val trash = File(Environment.getExternalStorageDirectory(), ".fm_trash"); trash.mkdirs(); playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; folderStack.clear(); currentFolder = trash; refreshKey++ })
                 favoritePaths.forEach { path -> NavigationDrawerItem(label = { Text("★ " + File(path).name.ifBlank { path }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, selected = currentFolder.absolutePath == path, icon = { Icon(Icons.Default.Folder, null, tint = folderTint) }, onClick = { val target = File(path); if (target.isDirectory) { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; folderStack.clear(); currentFolder = target; refreshKey++ } else Toast.makeText(context, "Pasta favorita não encontrada", Toast.LENGTH_SHORT).show() }) }
                 NavigationDrawerItem(label = { Text("Configurações") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; settingsDialog = true })
                 NavigationDrawerItem(label = { Text("Idiomas • $appLanguage") }, selected = false, icon = { Icon(Icons.Default.Settings, null) }, onClick = { playUiSound(context, "select"); coroutineScope.launch { drawerState.close() }; languageDialog = true })
@@ -567,9 +568,7 @@ fun FileManagerHome() {
                             onCut = { clipboardFiles.clear(); clipboardFiles.add(file); clipboardCut = true; transferLabel = "Recortado: ${file.name}" },
                             onZip = { playUiSound(context, "compress"); compressionSources = listOf(file); compressionDialog = true },
                             onDelete = {
-                                val deleted = file.deleteRecursively()
-                                Toast.makeText(context, if (deleted) "Item excluído" else "Não foi possível excluir", Toast.LENGTH_SHORT).show()
-                                refreshKey++
+                                Thread { val moved = moveToTrash(file); context.mainExecutor.execute { Toast.makeText(context, if (moved) "Item enviado para a Lixeira" else "Não foi possível mover para a Lixeira", Toast.LENGTH_SHORT).show(); refreshKey++ } }.start()
                             },
                             onExtract = {
                                 playUiSound(context, "extract")
@@ -635,8 +634,8 @@ fun FileManagerHome() {
         AlertDialog(
             onDismissRequest = { bulkDeleteConfirm = false },
             title = { Text("Excluir itens selecionados?") },
-            text = { Text("Isso excluirá permanentemente ${selectedFiles.size} item(ns).") },
-            confirmButton = { TextButton(onClick = { bulkDeleteConfirm = false; val chosen = selectedFiles.toList(); Thread { val ok = chosen.all { it.deleteRecursively() }; context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "Itens excluídos" else "Exclusão parcial", Toast.LENGTH_LONG).show() } }.start() }) { Text("Excluir definitivamente") } },
+            text = { Text("Os ${selectedFiles.size} item(ns) serão enviados para a Lixeira, podendo ser recuperados manualmente.") },
+            confirmButton = { TextButton(onClick = { bulkDeleteConfirm = false; val chosen = selectedFiles.toList(); Thread { val ok = chosen.all { moveToTrash(it) }; context.mainExecutor.execute { selectedFiles.clear(); refreshKey++; Toast.makeText(context, if (ok) "Itens enviados para a Lixeira" else "Falha parcial ao mover para Lixeira", Toast.LENGTH_LONG).show() } }.start() }) { Text("Enviar para Lixeira") } },
             dismissButton = { TextButton(onClick = { bulkDeleteConfirm = false }) { Text("Cancelar") } }
         )
     }
@@ -1774,6 +1773,18 @@ private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphi
         while (bounds.outWidth / (sample * 2) >= targetPixels && bounds.outHeight / (sample * 2) >= targetPixels) sample *= 2
         BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
     } catch (_: Exception) { null }
+}
+
+private fun moveToTrash(source: File): Boolean {
+    return try {
+        val trash = File(Environment.getExternalStorageDirectory(), ".fm_trash")
+        if (!trash.exists() && !trash.mkdirs()) return false
+        val target = File(trash, System.currentTimeMillis().toString() + "_" + source.name)
+        if (source.renameTo(target)) true else {
+            copyRecursivelyWithProgress(source, target) { }
+            source.deleteRecursively()
+        }
+    } catch (_: Exception) { false }
 }
 
 private fun readableSize(bytes: Long): String {
