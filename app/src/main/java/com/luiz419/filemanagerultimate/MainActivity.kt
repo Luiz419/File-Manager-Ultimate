@@ -94,6 +94,8 @@ class MainActivity : ComponentActivity() {
         window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         val prefs = getSharedPreferences("fm_settings", 0)
+        smoothAnimationsEnabled = prefs.getBoolean("smooth_animations", true)
+        thumbnailSizePref = prefs.getFloat("thumbnail_size", 36f).coerceIn(28f, 64f)
         if (prefs.getBoolean("ui_sounds", true) && prefs.getBoolean("startup_sound", true)) playStartupSound(this)
         setContent { applyColorTheme(prefs.getString("color_theme", "Azul") ?: "Azul"); FileManagerTheme { FileManagerHome() } }
     }
@@ -104,6 +106,8 @@ private var panelDark by mutableStateOf(Color(0xFF1B2632))
 private var accentBlue by mutableStateOf(Color(0xFF42A5F5))
 private var textBright by mutableStateOf(Color(0xFFEAF2F8))
 private var themeIsLight by mutableStateOf(false)
+private var smoothAnimationsEnabled by mutableStateOf(true)
+private var thumbnailSizePref by mutableStateOf(36f)
 
 private fun applyColorTheme(name: String) { themeIsLight = name == "Claro"; when (name) {
 "Roxo" -> { appDark=Color(0xFF170F24); panelDark=Color(0xFF281B3A); accentBlue=Color(0xFFCE93D8); textBright=Color(0xFFF5EAF8) }
@@ -672,6 +676,9 @@ fun FileManagerHome() {
         }
         AlertDialog(
             modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(0.dp),
+            containerColor = appDark,
+            tonalElevation = 0.dp,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             onDismissRequest = { archiveBrowsingFile = null },
             title = {
@@ -851,6 +858,10 @@ fun FileManagerHome() {
                 Text("Cor / tema")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Azul", "Roxo", "Verde", "Claro", "Vermelho", "AMOLED", "Laranja", "Rosa", "Oceano", "Cinza", "Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").chunked(3).forEach { themeRow -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { themeRow.forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } } } }
                 Text("Personalização aplicada imediatamente e salva.")
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Animações suaves", modifier = Modifier.weight(1f)); Switch(checked = smoothAnimationsEnabled, onCheckedChange = { smoothAnimationsEnabled = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("smooth_animations", it).apply() }) }
+                Text("Tamanho das miniaturas: ${thumbnailSizePref.toInt()} dp")
+                Slider(value = thumbnailSizePref, onValueChange = { thumbnailSizePref = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("thumbnail_size", it).apply() }, valueRange = 28f..64f, steps = 8)
+                Text("Miniaturas maiores facilitam reconhecer fotos; menores deixam a lista mais leve.")
                 Text("Paletas adicionais")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Turquesa", "Dourado", "Violeta", "Grafite", "Sonic").chunked(3).forEach { themeRow -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { themeRow.forEach { themeName -> FilterChip(selected = (context.getSharedPreferences("fm_settings", 0).getString("color_theme", "Azul") ?: "Azul") == themeName, onClick = { context.getSharedPreferences("fm_settings", 0).edit().putString("color_theme", themeName).apply(); applyColorTheme(themeName) }, label = { Text(themeName) }) } } } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1016,14 +1027,14 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
 @Composable
 private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, fontScalePref: Float, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val rowColor by animateColorAsState(targetValue = if (selected) Color(0xFF243D52) else panelDark.copy(alpha = 0.42f), animationSpec = tween(180), label = "fileRowColor")
-    val rowScale by animateFloatAsState(targetValue = if (selected) 1.015f else 1f, animationSpec = tween(180), label = "fileRowScale")
+    val rowColor by animateColorAsState(targetValue = if (selected) Color(0xFF243D52) else panelDark.copy(alpha = 0.42f), animationSpec = if (smoothAnimationsEnabled) tween(180) else androidx.compose.animation.core.snap(), label = "fileRowColor")
+    val rowScale by animateFloatAsState(targetValue = if (selected) 1.015f else 1f, animationSpec = if (smoothAnimationsEnabled) tween(180) else androidx.compose.animation.core.snap(), label = "fileRowScale")
     Row(
         Modifier.fillMaxWidth().graphicsLayer { scaleX = rowScale; scaleY = rowScale }.animateContentSize(animationSpec = tween(180)).background(rowColor, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (!file.isDirectory && file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif")) {
-            AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(BitmapFactory.decodeFile(file.absolutePath)) } }, modifier = Modifier.size(36.dp))
+            AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(decodeThumbnailBitmap(file, thumbnailSizePref.toInt())) } }, modifier = Modifier.size(thumbnailSizePref.dp))
         } else {
             Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue, modifier = Modifier.size(32.dp))
         }
@@ -1288,6 +1299,17 @@ private fun openFile(context: android.content.Context, file: File) {
     }
     try { context.startActivity(Intent.createChooser(intent, "Abrir arquivo")) }
     catch (_: Exception) { Toast.makeText(context, "Nenhum aplicativo compatível encontrado.", Toast.LENGTH_SHORT).show() }
+}
+
+private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphics.Bitmap? {
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val targetPixels = (targetSizeDp * 2).coerceAtLeast(56)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= targetPixels && bounds.outHeight / (sample * 2) >= targetPixels) sample *= 2
+        BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
+    } catch (_: Exception) { null }
 }
 
 private fun readableSize(bytes: Long): String {
