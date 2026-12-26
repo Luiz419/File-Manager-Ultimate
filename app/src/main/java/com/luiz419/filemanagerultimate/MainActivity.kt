@@ -539,7 +539,7 @@ fun FileManagerHome() {
                                         editorFile = file
                                         editorText = try { file.readText() } catch (_: Exception) { "" }
                                     } else {
-                                        Toast.makeText(context, "Arquivo TXT/texto muito grande (\${readableSize(file.length())}). Limite do editor: 256 KB para evitar travamentos. Abra com outro aplicativo.", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "Arquivo TXT/texto muito grande (${readableSize(file.length())}). Limite do editor: 256 KB para evitar travamentos. Abra com outro aplicativo.", Toast.LENGTH_LONG).show()
                                     }
                                 } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga")) {
                                     backgroundMusicFile = file
@@ -550,7 +550,7 @@ fun FileManagerHome() {
                                 } else openFile(context, file)
                             },
                             onRename = { renameTarget = file; renameText = file.name },
-                            onEdit = { if (file.length() <= 262144L) { editorFile = file; editorText = try { file.readText() } catch (_: Exception) { "" } } else Toast.makeText(context, "Arquivo muito grande (\${readableSize(file.length())}). Limite do editor: 256 KB.", Toast.LENGTH_LONG).show() },
+                            onEdit = { if (file.length() <= 262144L) { editorFile = file; editorText = try { file.readText() } catch (_: Exception) { "" } } else Toast.makeText(context, "Arquivo muito grande (${readableSize(file.length())}). Limite do editor: 256 KB.", Toast.LENGTH_LONG).show() },
                             onHex = { hexEditorFile = file },
                             selected = selectedFiles.contains(file),
                             selectionMode = selectedFiles.isNotEmpty(),
