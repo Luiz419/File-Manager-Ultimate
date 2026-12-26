@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -243,6 +244,27 @@ fun FileManagerHome() {
     var ftpControlOpen by remember { mutableStateOf(false) }
     var archiveBrowsingFile by remember { mutableStateOf<File?>(null) }
     var archiveBrowsingPath by remember { mutableStateOf("") }
+
+    // Botão voltar: fecha camadas abertas antes de navegar para a pasta anterior.
+    BackHandler(enabled = drawerState.isOpen || settingsDialog || languageDialog || ftpControlOpen || rootTerminalOpen || editorFile != null || viewerFile != null || imageEditorFile != null || hexEditorFile != null || archiveBrowsingFile != null || rarBrowseCurrent != null || folderStack.isNotEmpty() || currentFolder.absolutePath != Environment.getExternalStorageDirectory().absolutePath || activeTabIndex > 0) {
+        when {
+            drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
+            languageDialog -> languageDialog = false
+            settingsDialog -> settingsDialog = false
+            ftpControlOpen -> ftpControlOpen = false
+            rootTerminalOpen -> rootTerminalOpen = false
+            editorFile != null -> editorFile = null
+            viewerFile != null -> viewerFile = null
+            imageEditorFile != null -> imageEditorFile = null
+            hexEditorFile != null -> hexEditorFile = null
+            archiveBrowsingFile != null -> { archiveBrowsingFile = null; archiveBrowsingPath = "" }
+            rarBrowseCurrent != null && rarBrowseCurrent != rarBrowseRoot -> rarBrowseCurrent = rarBrowseCurrent?.parentFile
+            rarBrowseCurrent != null -> { rarBrowseCurrent = null; rarBrowseRoot = null }
+            folderStack.isNotEmpty() -> { currentFolder = folderStack.removeAt(folderStack.lastIndex); refreshKey++ }
+            currentFolder.absolutePath != Environment.getExternalStorageDirectory().absolutePath -> { currentFolder = Environment.getExternalStorageDirectory(); refreshKey++ }
+            activeTabIndex > 0 -> { activeTabIndex--; currentFolder = File(openTabs[activeTabIndex]); folderStack.clear(); refreshKey++ }
+        }
+    }
 
     fun startPaste() {
         if (transferInProgress || clipboardFiles.isEmpty()) return
@@ -1053,11 +1075,11 @@ fun FileManagerHome() {
                     Text("Sons da interface", modifier = Modifier.weight(1f))
                     Switch(checked = uiSounds, onCheckedChange = { uiSounds = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("ui_sounds", it).apply() })
                 }
-                Text("Ganho dos sons da interface: ${(soundVolume * 100).toInt()}% • sem teto definido pelo aplicativo")
+                Text("Volume da interface: ${(soundVolume.coerceIn(0f, 2f) * 100).toInt()}% • limite seguro do aplicativo: 200%")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { soundVolume = (soundVolume - 0.25f).coerceAtLeast(0f); context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume).apply() }) { Text("− 25%") }
-                    Button(onClick = { soundVolume += 0.25f; context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume).apply() }) { Text("+ 25%") }
-                    Text("Aumente quantas vezes quiser", color = Color(0xFF9EADB9), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { soundVolume = (soundVolume - 0.25f).coerceIn(0f, 2f); context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume).apply() }) { Text("− 25%") }
+                    Button(onClick = { soundVolume = (soundVolume + 0.25f).coerceAtMost(2f); context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume).apply() }) { Text("+ 25%") }
+                    Text("Máximo 200%", color = Color(0xFF9EADB9), style = MaterialTheme.typography.bodySmall)
                 }
                 Text("O ganho é enviado diretamente ao player; o volume efetivo depende também do sistema e do alto-falante.")
                 Text("Transparência da HUD lateral: ${(hudOpacity * 100).toInt()}%")
@@ -1716,8 +1738,8 @@ private fun playUiSound(context: android.content.Context, event: String = "click
     try {
         val soundRes = R.raw.lateralhud
         val player = MediaPlayer.create(context, soundRes) ?: return
-        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f)
-        player.setVolume(volume, volume)
+        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f).coerceIn(0f, 2f)
+        player.setVolume(volume.coerceAtMost(1f), volume.coerceAtMost(1f)
         player.setOnCompletionListener { mp -> mp.release() }
         player.setOnErrorListener { mp, _, _ -> mp.release(); true }
         player.start()
@@ -1729,8 +1751,8 @@ private fun playStartupSound(context: android.content.Context) {
         !context.getSharedPreferences("fm_settings", 0).getBoolean("startup_sound", true)) return
     try {
         val player = MediaPlayer.create(context, R.raw.startup) ?: return
-        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f).coerceIn(0f, 1.5f)
-        player.setVolume(volume, volume)
+        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f).coerceIn(0f, 2f)
+        player.setVolume(volume.coerceAtMost(1f), volume.coerceAtMost(1f))
         player.setOnCompletionListener { mp -> mp.release() }
         player.setOnErrorListener { mp, _, _ -> mp.release(); true }
         player.start()
