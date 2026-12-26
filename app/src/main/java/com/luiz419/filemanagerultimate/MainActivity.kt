@@ -216,6 +216,7 @@ fun FileManagerHome() {
     var rarBrowseRoot by remember { mutableStateOf<File?>(null) }
     var rarBrowseCurrent by remember { mutableStateOf<File?>(null) }
     var showHidden by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("show_hidden", false)) }
+    val favoritePaths = remember { mutableStateListOf<String>().apply { addAll(context.getSharedPreferences("fm_settings", 0).getString("favorite_paths", "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()) } }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
     var settingsDialog by remember { mutableStateOf(false) }
@@ -392,7 +393,7 @@ fun FileManagerHome() {
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })
-                        DropdownMenuItem(text = { Text(if (favoritePaths.contains(currentFolder.absolutePath)) "★ Remover dos favoritos" else "★ Adicionar aos favoritos") }, onClick = { menuExpanded = false; val path = currentFolder.absolutePath; if (favoritePaths.contains(path)) favoritePaths.remove(path) else favoritePaths.add(path); context.getSharedPreferences("fm_settings", 0).edit().putString("favorite_paths", favoritePaths.joinToString("\\n")).apply(); Toast.makeText(context, if (favoritePaths.contains(path)) "Pasta adicionada aos favoritos" else "Favorito removido", Toast.LENGTH_SHORT).show() })
+                        DropdownMenuItem(text = { Text(if (favoritePaths.contains(currentFolder.absolutePath)) "★ Remover dos favoritos" else "★ Adicionar aos favoritos") }, onClick = { menuExpanded = false; val path = currentFolder.absolutePath; if (favoritePaths.contains(path)) favoritePaths.remove(path) else favoritePaths.add(path); context.getSharedPreferences("fm_settings", 0).edit().putString("favorite_paths", favoritePaths.joinToString("\n")).apply(); Toast.makeText(context, if (favoritePaths.contains(path)) "Pasta adicionada aos favoritos" else "Favorito removido", Toast.LENGTH_SHORT).show() })
                         DropdownMenuItem(text = { Text("Selecionar todos os arquivos") }, onClick = { menuExpanded = false; selectedFiles.clear(); selectedFiles.addAll(listedFiles) })
                         DropdownMenuItem(text = { Text("Limpar seleção") }, onClick = { menuExpanded = false; selectedFiles.clear() })
                         DropdownMenuItem(text = { Text("Criar arquivo TXT") }, onClick = { menuExpanded = false; newTxtName = "novo_arquivo.txt"; createTxtDialog = true })
