@@ -1582,7 +1582,7 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                                     val entries: String = files.filter { it.name != "." && it.name != ".." }.joinToString(separator = "\n") { item ->
                                         (if (item.isDirectory) "[DIR] " else "[FILE] ") + item.name
                                     }
-                                    context.mainExecutor.execute { remoteEntries.clear(); remoteEntries.addAll(files.filter { it.name != "." && it.name != ".." }.map { (if (it.isDirectory) "[DIR] " else "[FILE] ") + it.name })
+                                    context.mainExecutor.execute { remoteEntries.clear(); remoteEntries.addAll(files.filter { it.name != "." && it.name != ".." }.map { (if (it.isDirectory) "[DIR] " else "[FILE] ") + it.name }) }
                                     ftp.logout()
                                     "Conectado em $host:$p\n${if (entries.isEmpty()) "(pasta vazia)" else entries}"
                                 } finally {
