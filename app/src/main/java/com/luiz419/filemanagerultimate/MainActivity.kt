@@ -219,7 +219,7 @@ fun FileManagerHome() {
     var settingsDialog by remember { mutableStateOf(false) }
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
     var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
-    var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.35f).coerceIn(0f, 1.5f)) }
+    var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f).coerceIn(0f, 1.5f)) }
     var appLanguage by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("app_language", "Português (Brasil)") ?: "Português (Brasil)") }
     var languageDialog by remember { mutableStateOf(false) }
     var backgroundMusicFile by remember { mutableStateOf<File?>(null) }
@@ -1125,7 +1125,7 @@ fun FileManagerHome() {
                         }.start()
                     }) { Text("Salvar") }
                 }
-                Text("${editorText.length} caracteres • ${editorText.lineSequence().count()} linhas", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                Text("${editorText.length}/262144 caracteres • ${editorText.lineSequence().count()} linhas • limite para evitar travamentos", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                 OutlinedTextField(value = editorText, onValueChange = { nextText ->
                     if (nextText != editorText) {
                         undoStack.add(editorText)
@@ -1133,7 +1133,7 @@ fun FileManagerHome() {
                         redoStack.clear()
                         editorText = nextText
                     }
-                }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = Int.MAX_VALUE, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
+                }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = 12000, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
                 if (replaceDialogOpen) AlertDialog(onDismissRequest = { replaceDialogOpen = false }, title = { Text("Buscar e substituir") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Texto para buscar") }, singleLine = true); OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Substituir por") }, singleLine = true); Text("Ocorrências: ${if (findText.isBlank()) 0 else Regex(Regex.escape(findText)).findAll(editorText).count()}") } }, confirmButton = { TextButton(onClick = { if (findText.isNotBlank()) { val count = Regex(Regex.escape(findText)).findAll(editorText).count(); editorText = editorText.replace(findText, replaceText); Toast.makeText(context, "$count ocorrência(s) substituída(s)", Toast.LENGTH_SHORT).show() }; replaceDialogOpen = false }) { Text("Substituir tudo") } }, dismissButton = { TextButton(onClick = { replaceDialogOpen = false }) { Text("Cancelar") } })
             }
         }
@@ -1553,7 +1553,7 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                             resultText = "Servidor solicitado em " + getLocalFtpIp() + ":" + p
                         }
                     }) { Text("Iniciar") }
-                    OutlinedButton(onClick = { context.startService(Intent(context, FtpServerService::class.java).putExtra("action", "stop")); prefs.edit().putBoolean("server_active", false).apply(); onServerStatus("FTP parado • porta $portText"); resultText = "Servidor parado." }) { Text("Parar") }
+                    OutlinedButton(onClick = { context.startService(Intent(context, FtpServerService::class.java).putExtra("action", "stop")); prefs.edit().putBoolean("server_active", false).apply(); resultText = "Servidor parado." }) { Text("Parar") }
                 }
                 Text("OUTRO APARELHO • CLIENTE FTP", color = accentBlue, style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(profileName, { profileName = it }, label = { Text("Nome para salvar conexão") }, singleLine = true)
@@ -1601,7 +1601,7 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                 }
                 remoteEntries.forEach { entry ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(entry, modifier = Modifier.weight(1f).clickable { val name=entry.removePrefix("[DIR] ").removePrefix("[FILE] "); if(entry.startsWith("[DIR]")) remotePath=remotePath.trimEnd("/") + "/" + name else remotePath=remotePath.trimEnd("/") + "/" + name; localPath=Environment.getExternalStorageDirectory().absolutePath + "/" + name })
+                        Text(entry, modifier = Modifier.weight(1f).clickable { val name=entry.removePrefix("[DIR] ").removePrefix("[FILE] "); if(entry.startsWith("[DIR]")) remotePath=remotePath.trimEnd('/') + "/" + name else remotePath=remotePath.trimEnd("/") + "/" + name; localPath=Environment.getExternalStorageDirectory().absolutePath + "/" + name })
                         if(entry.startsWith("[FILE]")) TextButton(onClick = { val p=remotePort.toIntOrNull(); val name=entry.removePrefix("[FILE] "); val remote=remotePath.trimEnd("/") + "/" + name; val local=Environment.getExternalStorageDirectory().absolutePath + "/" + name; Thread { val msg=performFtpAction(host,p,remoteUser,remotePassword,"download",remote,local,""); context.mainExecutor.execute { resultText=msg } }.start() }) { Text("Baixar") }
                     }
                 }
@@ -1682,7 +1682,7 @@ private fun playStartupSound(context: android.content.Context) {
         !context.getSharedPreferences("fm_settings", 0).getBoolean("startup_sound", true)) return
     try {
         val player = MediaPlayer.create(context, R.raw.startup) ?: return
-        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1f).coerceIn(0f, 1f)
+        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f).coerceIn(0f, 1.5f)
         player.setVolume(volume, volume)
         player.setOnCompletionListener { mp -> mp.release() }
         player.setOnErrorListener { mp, _, _ -> mp.release(); true }
