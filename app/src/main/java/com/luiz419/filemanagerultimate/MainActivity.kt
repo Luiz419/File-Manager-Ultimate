@@ -1481,7 +1481,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
     val rowColor by animateColorAsState(targetValue = if (selected) Color(0xFF243D52) else panelDark.copy(alpha = 0.42f), animationSpec = if (smoothAnimationsEnabled) tween(180) else androidx.compose.animation.core.snap(), label = "fileRowColor")
     val rowScale by animateFloatAsState(targetValue = if (selected) 1.015f else 1f, animationSpec = if (smoothAnimationsEnabled) tween(180) else androidx.compose.animation.core.snap(), label = "fileRowScale")
     Row(
-        Modifier.fillMaxWidth().graphicsLayer { scaleX = rowScale; scaleY = rowScale }.animateContentSize(animationSpec = tween(180)).background(rowColor, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = rowScale; scaleY = rowScale }.animateContentSize(animationSpec = if (smoothAnimationsEnabled) tween(180) else androidx.compose.animation.core.snap()).background(rowColor, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (!file.isDirectory && file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif")) {
