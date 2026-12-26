@@ -926,6 +926,8 @@ fun FileManagerHome() {
     }
 
     if (editorFile != null) {
+        val undoStack = remember(editorFile?.absolutePath) { mutableStateListOf<String>() }
+        val redoStack = remember(editorFile?.absolutePath) { mutableStateListOf<String>() }
         var replaceDialogOpen by remember(editorFile?.absolutePath) { mutableStateOf(false) }
         var findText by remember(editorFile?.absolutePath) { mutableStateOf("") }
         var replaceText by remember(editorFile?.absolutePath) { mutableStateOf("") }
@@ -933,18 +935,33 @@ fun FileManagerHome() {
             Column(Modifier.fillMaxSize().background(appDark).padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(editorFile?.name ?: "Editor", modifier = Modifier.weight(1f), color = textBright, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(enabled = undoStack.isNotEmpty(), onClick = { if (undoStack.isNotEmpty()) { redoStack.add(editorText); editorText = undoStack.removeAt(undoStack.lastIndex) } }) { Text("Desfazer") }
+                    TextButton(enabled = redoStack.isNotEmpty(), onClick = { if (redoStack.isNotEmpty()) { undoStack.add(editorText); editorText = redoStack.removeAt(redoStack.lastIndex) } }) { Text("Refazer") }
                     TextButton(onClick = { replaceDialogOpen = true }) { Text("Substituir") }
                     TextButton(onClick = { playUiSound(context, "exit"); editorFile = null }) { Text("Fechar") }
                     Button(onClick = {
                         val target = editorFile
                         if (target != null) Thread {
-                            try { target.writeText(editorText); context.mainExecutor.execute { Toast.makeText(context, "Arquivo salvo", Toast.LENGTH_SHORT).show(); refreshKey++ } }
-                            catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() } }
+                            try {
+                                if (target.exists() && target.isFile) {
+                                    val backup = File(target.parentFile, target.name + ".bak")
+                                    target.copyTo(backup, overwrite = true)
+                                }
+                                target.writeText(editorText)
+                                context.mainExecutor.execute { Toast.makeText(context, "Arquivo salvo • backup .bak atualizado", Toast.LENGTH_SHORT).show(); refreshKey++ }
+                            } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() } }
                         }.start()
                     }) { Text("Salvar") }
                 }
                 Text("${editorText.length} caracteres • ${editorText.lineSequence().count()} linhas", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
-                OutlinedTextField(value = editorText, onValueChange = { editorText = it }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = Int.MAX_VALUE, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
+                OutlinedTextField(value = editorText, onValueChange = { nextText ->
+                    if (nextText != editorText) {
+                        undoStack.add(editorText)
+                        if (undoStack.size > 100) undoStack.removeAt(0)
+                        redoStack.clear()
+                        editorText = nextText
+                    }
+                }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = Int.MAX_VALUE, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
                 if (replaceDialogOpen) AlertDialog(onDismissRequest = { replaceDialogOpen = false }, title = { Text("Buscar e substituir") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Texto para buscar") }, singleLine = true); OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Substituir por") }, singleLine = true); Text("Ocorrências: ${if (findText.isBlank()) 0 else Regex(Regex.escape(findText)).findAll(editorText).count()}") } }, confirmButton = { TextButton(onClick = { if (findText.isNotBlank()) { val count = Regex(Regex.escape(findText)).findAll(editorText).count(); editorText = editorText.replace(findText, replaceText); Toast.makeText(context, "$count ocorrência(s) substituída(s)", Toast.LENGTH_SHORT).show() }; replaceDialogOpen = false }) { Text("Substituir tudo") } }, dismissButton = { TextButton(onClick = { replaceDialogOpen = false }) { Text("Cancelar") } })
             }
         }
