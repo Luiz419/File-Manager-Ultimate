@@ -478,7 +478,7 @@ fun FileManagerHome() {
                                 } else if (file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) {
                                     editorFile = file
                                     editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" }
-                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","mp4","mkv","webm","3gp","mp3","ogg","wav","m4a","flac")) {
+                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mp3","ogg","wav","m4a","flac","aac","wma","opus","mid","midi")) {
                                     viewerFile = file
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                                     if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else if (file.extension.equals("rar", true)) { val cacheRoot = File(context.cacheDir, "rar_browse_" + file.nameWithoutExtension); Thread { try { cacheRoot.deleteRecursively(); cacheRoot.mkdirs(); Junrar.extract(file, cacheRoot); context.mainExecutor.execute { rarBrowseRoot = cacheRoot; rarBrowseCurrent = cacheRoot } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao abrir RAR: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
@@ -837,7 +837,7 @@ fun FileManagerHome() {
                 enter = fadeIn(animationSpec = tween(180)) + slideInVertically(animationSpec = tween(180), initialOffsetY = { it / 8 }) + expandVertically(animationSpec = tween(180)),
                 exit = fadeOut(animationSpec = tween(140)) + slideOutVertically(animationSpec = tween(140), targetOffsetY = { it / 8 }) + shrinkVertically(animationSpec = tween(140))
             ) {
-            Column(modifier = Modifier.animateContentSize(animationSpec = tween(180)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).animateContentSize(animationSpec = tween(180)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar arquivos ocultos", modifier = Modifier.weight(1f)); Switch(checked = showHidden, onCheckedChange = { showHidden = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_hidden", it).apply(); refreshKey++ }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Lista compacta", modifier = Modifier.weight(1f)); Switch(checked = compactRows, onCheckedChange = { compactRows = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("compact_rows", it).apply() }) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Mostrar tamanho dos arquivos", modifier = Modifier.weight(1f)); Switch(checked = showFileSize, onCheckedChange = { showFileSize = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("show_file_size", it).apply() }) }
@@ -982,18 +982,18 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
                 TextButton(onClick = onDismiss) { Text("Fechar") }
             }
             when (ext) {
-                "png", "jpg", "jpeg", "gif", "bmp", "webp" -> AndroidView(
+                "png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff", "heic", "heif", "avif" -> AndroidView(
                     factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(BitmapFactory.decodeFile(file.absolutePath)) } },
                     modifier = Modifier.fillMaxSize().weight(1f)
                 )
-                "mp4", "mkv", "webm", "3gp" -> AndroidView(
+                "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg" -> AndroidView(
                     factory = { ctx -> VideoView(ctx).apply {
                         setVideoPath(file.absolutePath)
                         setOnPreparedListener { player -> player.isLooping = false; start() }
                     } },
                     modifier = Modifier.fillMaxSize().weight(1f)
                 )
-                "mp3", "ogg", "wav", "m4a", "flac" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                 "mp3", "ogg", "wav", "m4a", "flac", "aac", "wma", "opus", "mid", "midi" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = accentBlue, modifier = Modifier.size(96.dp))
                     Text(file.name, color = Color.White)
                     Button(onClick = {
@@ -1022,12 +1022,11 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
         Modifier.fillMaxWidth().graphicsLayer { scaleX = rowScale; scaleY = rowScale }.animateContentSize(animationSpec = tween(180)).background(rowColor, RoundedCornerShape(8.dp)).combinedClickable(onClick = onOpen, onLongClick = onToggleSelection).padding(horizontal = 8.dp, vertical = if (compactRows) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile,
-            contentDescription = null,
-            tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue,
-            modifier = Modifier.size(32.dp)
-        )
+        if (!file.isDirectory && file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif")) {
+            AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(BitmapFactory.decodeFile(file.absolutePath)) } }, modifier = Modifier.size(36.dp))
+        } else {
+            Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue, modifier = Modifier.size(32.dp))
+        }
         if (selectionMode || selected) {
             Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
             Spacer(Modifier.width(6.dp))
@@ -1345,6 +1344,7 @@ private fun copyRecursivelyWithProgress(source: File, target: File, onChunk: (Lo
 private fun zipFileOrFolder(source: File, zip: File): Boolean {
     return try {
         java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { zos ->
+            zos.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
             fun add(entryFile: File, base: String) {
                 val entryName = if (base.isEmpty()) entryFile.name else base + "/" + entryFile.name
                 if (entryFile.isDirectory) {
@@ -1382,6 +1382,7 @@ private fun unzipFile(zip: File, destination: File) {
 private fun zipFilesToArchive(sources: List<File>, zip: File): Boolean {
     return try {
         java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { zos ->
+            zos.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
             sources.forEach { source ->
                 fun add(file: File, entryName: String) {
                     if (file.isDirectory) {
