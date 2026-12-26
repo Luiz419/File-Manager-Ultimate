@@ -787,6 +787,9 @@ fun FileManagerHome() {
         var entryMenu by remember { mutableStateOf<String?>(null) }
         var destinationDialogEntry by remember { mutableStateOf<String?>(null) }
         var destinationPath by remember { mutableStateOf(currentFolder.absolutePath) }
+        var archiveRenameTarget by remember(archive) { mutableStateOf<String?>(null) }
+        var archiveRenameText by remember(archive) { mutableStateOf("") }
+        var archiveDeleteTarget by remember(archive) { mutableStateOf<String?>(null) }
         val zipEntries = remember(archive, archiveBrowsingPath) {
             try {
                 java.util.zip.ZipFile(archive).use { zip ->
@@ -883,6 +886,8 @@ fun FileManagerHome() {
                                                 } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao abrir: ${e.message}", Toast.LENGTH_LONG).show() } }
                                             }.start()
                                         })
+                                        DropdownMenuItem(text = { Text("Renomear dentro do ZIP") }, onClick = { itemMenuExpanded = false; archiveRenameTarget = entryPath; archiveRenameText = name })
+                                        DropdownMenuItem(text = { Text("Excluir do ZIP") }, onClick = { itemMenuExpanded = false; archiveDeleteTarget = entryPath })
                                         if (kind == "FILE") {
                                             DropdownMenuItem(text = { Text("Copiar • área de transferência") }, onClick = {
                                                 itemMenuExpanded = false
@@ -938,6 +943,28 @@ fun FileManagerHome() {
                 }) { Text("Extrair tudo") }
             }
         )
+        if (archiveRenameTarget != null) {
+            AlertDialog(onDismissRequest = { archiveRenameTarget = null }, title = { Text("Renomear entrada no ZIP") },
+                text = { OutlinedTextField(value = archiveRenameText, onValueChange = { archiveRenameText = it.filter { ch -> ch != '/' && ch != 92.toChar() } }, label = { Text("Novo nome") }, singleLine = true) },
+                confirmButton = { TextButton(onClick = {
+                    val oldPath = archiveRenameTarget!!
+                    val newName = archiveRenameText.trim()
+                    if (newName.isNotBlank()) {
+                        val replacement = archiveBrowsingPath + newName + if (oldPath.endsWith("/")) "/" else ""
+                        archiveRenameTarget = null
+                        Thread { val ok = rewriteZipEntry(archive, oldPath, replacement); context.mainExecutor.execute { Toast.makeText(context, if (ok) "Entrada renomeada no ZIP" else "Falha ao renomear no ZIP", Toast.LENGTH_LONG).show(); refreshKey++ } }.start()
+                    }
+                }) { Text("Renomear") } },
+                dismissButton = { TextButton(onClick = { archiveRenameTarget = null }) { Text("Cancelar") } }
+            )
+        }
+        if (archiveDeleteTarget != null) {
+            AlertDialog(onDismissRequest = { archiveDeleteTarget = null }, title = { Text("Excluir entrada do ZIP?") },
+                text = { Text("O conteúdo será removido permanentemente do arquivo compactado.") },
+                confirmButton = { TextButton(onClick = { val target = archiveDeleteTarget!!; archiveDeleteTarget = null; Thread { val ok = rewriteZipEntry(archive, target, null); context.mainExecutor.execute { Toast.makeText(context, if (ok) "Entrada removida do ZIP" else "Falha ao remover entrada", Toast.LENGTH_LONG).show(); refreshKey++ } }.start() }) { Text("Excluir") } },
+                dismissButton = { TextButton(onClick = { archiveDeleteTarget = null }) { Text("Cancelar") } }
+            )
+        }
         if (destinationDialogEntry != null) {
             AlertDialog(
                 onDismissRequest = { destinationDialogEntry = null },
@@ -1793,6 +1820,29 @@ private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphi
         while (bounds.outWidth / (sample * 2) >= targetPixels && bounds.outHeight / (sample * 2) >= targetPixels) sample *= 2
         BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
     } catch (_: Exception) { null }
+}
+
+private fun rewriteZipEntry(archive: File, targetPath: String, replacementPath: String?): Boolean {
+    val temp = File(archive.parentFile, archive.name + ".rewrite_" + System.nanoTime())
+    return try {
+        java.util.zip.ZipFile(archive).use { sourceZip ->
+            java.util.zip.ZipOutputStream(temp.outputStream().buffered()).use { outputZip ->
+                val entries = sourceZip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val matches = if (targetPath.endsWith("/")) entry.name.startsWith(targetPath) else entry.name == targetPath
+                    if (replacementPath == null && matches) continue
+                    val outputName = if (replacementPath != null && matches) replacementPath + entry.name.removePrefix(targetPath) else entry.name
+                    val outputEntry = java.util.zip.ZipEntry(entry).apply { name = outputName }
+                    outputZip.putNextEntry(outputEntry)
+                    if (!entry.isDirectory) sourceZip.getInputStream(entry).use { it.copyTo(outputZip) }
+                    outputZip.closeEntry()
+                }
+            }
+        }
+        java.nio.file.Files.move(temp.toPath(), archive.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        true
+    } catch (_: Exception) { temp.delete(); false }
 }
 
 private fun moveToTrash(source: File): Boolean {
