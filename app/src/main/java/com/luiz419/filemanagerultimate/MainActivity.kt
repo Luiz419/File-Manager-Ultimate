@@ -257,7 +257,7 @@ fun FileManagerHome() {
             viewerFile != null -> viewerFile = null
             imageEditorFile != null -> imageEditorFile = null
             hexEditorFile != null -> hexEditorFile = null
-            archiveBrowsingFile != null -> { archiveBrowsingFile = null; archiveBrowsingPath = "" }
+            archiveBrowsingFile != null -> { if (archiveBrowsingPath.isNotEmpty()) { val parent = archiveBrowsingPath.substringBeforeLast("/", ""); archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/" } else { archiveBrowsingFile = null; archiveBrowsingPath = "" } }
             rarBrowseCurrent != null && rarBrowseCurrent != rarBrowseRoot -> rarBrowseCurrent = rarBrowseCurrent?.parentFile
             rarBrowseCurrent != null -> { rarBrowseCurrent = null; rarBrowseRoot = null }
             folderStack.isNotEmpty() -> { currentFolder = folderStack.removeAt(folderStack.lastIndex); refreshKey++ }
@@ -1556,13 +1556,12 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
         } else {
             Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) folderTint else accentBlue, modifier = Modifier.size(32.dp))
         }
-        if (selectionMode || selected) {
-            Checkbox(checked = selected, onCheckedChange = { onToggleSelection() })
-            Spacer(Modifier.width(6.dp))
-        }
         Column(Modifier.weight(1f)) {
             Text(file.name, color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontSize = (MaterialTheme.typography.bodyLarge.fontSize.value * fontScalePref).sp))
             if (showFileSize) Text(if (file.isDirectory) "Pasta" else readableSize(file.length()), color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+        }
+        if (selectionMode || selected) {
+            Checkbox(checked = selected, onCheckedChange = { onToggleSelection() }, modifier = Modifier.size(44.dp))
         }
         IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Ações", tint = Color(0xFF9EADB9)) }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
