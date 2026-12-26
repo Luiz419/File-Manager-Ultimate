@@ -299,10 +299,12 @@ fun FileManagerHome() {
         }
     }
 
-    val listedFiles = remember(currentFolder, refreshKey, searchText) {
-        (currentFolder.listFiles()?.toList() ?: emptyList())
-            .filter { (showHidden || !it.name.startsWith(".")) && it.name.contains(searchText, ignoreCase = true) }
-            .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+    val listedFiles by produceState(initialValue = emptyList<File>(), currentFolder, refreshKey, searchText, showHidden) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            (currentFolder.listFiles()?.toList() ?: emptyList())
+                .filter { (showHidden || !it.name.startsWith(".")) && it.name.contains(searchText, ignoreCase = true) }
+                .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+        }
     }
 
     ModalNavigationDrawer(
@@ -1221,7 +1223,10 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (!file.isDirectory && file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif")) {
-            AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(decodeThumbnailBitmap(file, thumbnailSizePref.toInt())) } }, modifier = Modifier.size(thumbnailSizePref.dp))
+            val thumbnail by produceState<android.graphics.Bitmap?>(initialValue = null, file.absolutePath, thumbnailSizePref) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeThumbnailBitmap(file, thumbnailSizePref.toInt()) }
+            }
+            AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }, update = { it.setImageBitmap(thumbnail) }, modifier = Modifier.size(thumbnailSizePref.dp))
         } else {
             Icon(imageVector = if (file.isDirectory) Icons.Default.Folder else if (file.extension.equals("rar", true) || file.extension.equals("zip", true) || file.extension.equals("7z", true)) Icons.Default.Archive else Icons.Default.InsertDriveFile, contentDescription = null, tint = if (file.isDirectory) Color(0xFFFFC857) else accentBlue, modifier = Modifier.size(32.dp))
         }
@@ -1493,7 +1498,8 @@ private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphi
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val targetPixels = (targetSizeDp * 2).coerceAtLeast(56)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val targetPixels = (targetSizeDp * 2).coerceIn(56, 1800)
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= targetPixels && bounds.outHeight / (sample * 2) >= targetPixels) sample *= 2
         BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
