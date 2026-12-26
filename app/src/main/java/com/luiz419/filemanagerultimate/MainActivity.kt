@@ -1021,8 +1021,22 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
     val ext = file.extension.lowercase()
     var audioPlayer by remember(file.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
     var audioPlaying by remember { mutableStateOf(false) }
+    var audioPrepared by remember { mutableStateOf(false) }
+    var mediaDuration by remember(file.absolutePath) { mutableIntStateOf(0) }
+    var mediaPosition by remember(file.absolutePath) { mutableIntStateOf(0) }
+    var mediaVolume by remember(file.absolutePath) { mutableFloatStateOf(1f) }
+    var videoView by remember(file.absolutePath) { mutableStateOf<VideoView?>(null) }
+    var segmentStart by remember(file.absolutePath) { mutableIntStateOf(0) }
+    var segmentEnd by remember(file.absolutePath) { mutableIntStateOf(0) }
+    var mediaError by remember(file.absolutePath) { mutableStateOf("") }
+    LaunchedEffect(audioPlayer, audioPlaying, videoView) {
+        while (audioPlaying || videoView?.isPlaying == true) {
+            try { mediaPosition = audioPlayer?.currentPosition ?: videoView?.currentPosition ?: 0 } catch (_: Exception) {}
+            kotlinx.coroutines.delay(300)
+        }
+    }
     DisposableEffect(file.absolutePath) {
-        onDispose { try { audioPlayer?.release() } catch (_: Exception) {} }
+        onDispose { try { audioPlayer?.release() } catch (_: Exception) {}; try { videoView?.stopPlayback() } catch (_: Exception) {} }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).padding(8.dp)) {
@@ -1036,25 +1050,60 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
                     factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(decodeThumbnailBitmap(file, 900)) } },
                     modifier = Modifier.fillMaxSize().weight(1f)
                 )
-                "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg" -> AndroidView(
-                    factory = { ctx -> VideoView(ctx).apply {
-                        setVideoPath(file.absolutePath)
-                        setOnPreparedListener { player -> player.isLooping = false; start() }
-                    } },
-                    modifier = Modifier.fillMaxSize().weight(1f)
-                )
+                "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg" -> Column(Modifier.fillMaxSize().weight(1f)) {
+                    AndroidView(
+                        factory = { ctx -> VideoView(ctx).apply {
+                            videoView = this
+                            setVideoPath(file.absolutePath)
+                            setOnPreparedListener { player ->
+                                player.isLooping = false
+                                mediaDuration = duration
+                                segmentEnd = duration
+                                start()
+                            }
+                            setOnErrorListener { _, what, extra -> mediaError = "Falha no vídeo ($what/$extra)"; true }
+                        } },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                    Text("Posição: ${mediaPosition / 1000}s • duração: ${mediaDuration / 1000}s", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Slider(value = mediaPosition.toFloat().coerceIn(0f, mediaDuration.coerceAtLeast(1).toFloat()), onValueChange = { mediaPosition = it.toInt() }, onValueChangeFinished = { videoView?.seekTo(mediaPosition) }, valueRange = 0f..mediaDuration.coerceAtLeast(1).toFloat())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { segmentStart = mediaPosition }) { Text("Marcar início") }
+                        OutlinedButton(onClick = { segmentEnd = mediaPosition }) { Text("Marcar fim") }
+                        Button(onClick = { if (videoView?.isPlaying == true) videoView?.pause() else videoView?.start() }) { Text("Play/Pause") }
+                    }
+                    Text("Trecho marcado: ${segmentStart / 1000}s – ${segmentEnd / 1000}s • controles de navegação; exportação de corte ainda não habilitada.", color = Color(0xFFCFD8DC), style = MaterialTheme.typography.bodySmall)
+                    if (mediaError.isNotBlank()) Text(mediaError, color = Color(0xFFFF8A80))
+                }
                  "mp3", "ogg", "wav", "m4a", "flac", "aac", "wma", "opus", "mid", "midi" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = accentBlue, modifier = Modifier.size(96.dp))
+                    Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = accentBlue, modifier = Modifier.size(72.dp))
                     Text(file.name, color = Color.White)
-                    Button(onClick = {
+                    if (mediaError.isNotBlank()) Text(mediaError, color = Color(0xFFFF8A80))
+                    Button(enabled = audioPrepared || audioPlayer == null, onClick = {
                         try {
                             if (audioPlayer == null) {
-                                audioPlayer = MediaPlayer().apply { setDataSource(file.absolutePath); prepare() }
+                                audioPlayer = MediaPlayer().apply {
+                                    setDataSource(file.absolutePath)
+                                    setOnPreparedListener { mp -> mediaDuration = mp.duration; segmentEnd = mp.duration; audioPrepared = true; mp.setVolume(mediaVolume, mediaVolume); mp.start(); audioPlaying = true }
+                                    setOnCompletionListener { audioPlaying = false; mediaPosition = mediaDuration }
+                                    setOnErrorListener { _, what, extra -> mediaError = "Falha no áudio ($what/$extra)"; audioPrepared = false; true }
+                                    prepareAsync()
+                                }
+                            } else if (audioPrepared) {
+                                if (audioPlaying) { audioPlayer?.pause(); audioPlaying = false }
+                                else { audioPlayer?.start(); audioPlaying = true }
                             }
-                            if (audioPlaying) { audioPlayer?.pause(); audioPlaying = false }
-                            else { audioPlayer?.start(); audioPlaying = true }
-                        } catch (e: Exception) { Toast.makeText(context, "Falha ao reproduzir: ${e.message}", Toast.LENGTH_LONG).show() }
-                    }) { Text(if (audioPlaying) "Pausar" else "Reproduzir") }
+                        } catch (e: Exception) { mediaError = "Falha ao reproduzir: ${e.message}" }
+                    }) { Text(if (!audioPrepared) "Carregar áudio" else if (audioPlaying) "Pausar" else "Reproduzir") }
+                    Text("Posição: ${mediaPosition / 1000}s • duração: ${mediaDuration / 1000}s", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Slider(enabled = audioPrepared, value = mediaPosition.toFloat().coerceIn(0f, mediaDuration.coerceAtLeast(1).toFloat()), onValueChange = { mediaPosition = it.toInt() }, onValueChangeFinished = { audioPlayer?.seekTo(mediaPosition) }, valueRange = 0f..mediaDuration.coerceAtLeast(1).toFloat())
+                    Text("Volume: ${(mediaVolume * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Slider(value = mediaVolume, onValueChange = { mediaVolume = it; audioPlayer?.setVolume(it, it) }, valueRange = 0f..1f)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(enabled = audioPrepared, onClick = { segmentStart = mediaPosition }) { Text("Marcar início") }
+                        OutlinedButton(enabled = audioPrepared, onClick = { segmentEnd = mediaPosition }) { Text("Marcar fim") }
+                    }
+                    Text("Trecho marcado: ${segmentStart / 1000}s – ${segmentEnd / 1000}s • exportação de corte ainda não habilitada.", color = Color(0xFFCFD8DC), style = MaterialTheme.typography.bodySmall)
                 }
                 else -> Text("Formato não suportado pelo visualizador interno", color = Color.White)
             }
