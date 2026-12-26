@@ -177,6 +177,9 @@ fun FileManagerHome() {
     val context = LocalContext.current
     val activity = context as ComponentActivity
     var currentFolder by remember { mutableStateOf(Environment.getExternalStorageDirectory()) }
+    val openTabs = remember { mutableStateListOf(Environment.getExternalStorageDirectory().absolutePath) }
+    var activeTabIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(currentFolder.absolutePath, activeTabIndex) { if (activeTabIndex in openTabs.indices) openTabs[activeTabIndex] = currentFolder.absolutePath }
     val folderStack = remember { mutableStateListOf<File>() }
     var refreshKey by remember { mutableIntStateOf(0) }
     var allFilesAccess by remember { mutableStateOf(hasAllFilesAccess()) }
@@ -398,6 +401,7 @@ fun FileManagerHome() {
                     }
                     IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("Abrir pasta atual em nova aba") }, onClick = { menuExpanded = false; openTabs.add(currentFolder.absolutePath); activeTabIndex = openTabs.lastIndex; Toast.makeText(context, "Nova aba criada", Toast.LENGTH_SHORT).show() })
                         DropdownMenuItem(text = { Text("Criar pasta") }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { menuExpanded = false; createFolderDialog = true })
                         DropdownMenuItem(text = { Text(if (favoritePaths.contains(currentFolder.absolutePath)) "★ Remover dos favoritos" else "★ Adicionar aos favoritos") }, onClick = { menuExpanded = false; val path = currentFolder.absolutePath; if (favoritePaths.contains(path)) favoritePaths.remove(path) else favoritePaths.add(path); context.getSharedPreferences("fm_settings", 0).edit().putString("favorite_paths", favoritePaths.joinToString("\n")).apply(); Toast.makeText(context, if (favoritePaths.contains(path)) "Pasta adicionada aos favoritos" else "Favorito removido", Toast.LENGTH_SHORT).show() })
                         DropdownMenuItem(text = { Text("Selecionar todos os arquivos") }, onClick = { menuExpanded = false; selectedFiles.clear(); selectedFiles.addAll(listedFiles) })
@@ -439,6 +443,15 @@ fun FileManagerHome() {
                 )
             }
             Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).background(panelDark.copy(alpha = 0.65f)).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                openTabs.forEachIndexed { index, path ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.background(if (index == activeTabIndex) accentBlue.copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(8.dp)).padding(start = 5.dp, end = 1.dp)) {
+                        TextButton(onClick = { activeTabIndex = index; val target = File(openTabs[index]); if (target.isDirectory) { currentFolder = target; folderStack.clear(); refreshKey++ } }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) { Text(File(path).name.ifBlank { "Início" }, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (index == activeTabIndex) accentBlue else textBright) }
+                        IconButton(onClick = { if (openTabs.size > 1) { openTabs.removeAt(index); if (index < activeTabIndex) activeTabIndex--; else if (index == activeTabIndex) activeTabIndex = (index - 1).coerceAtLeast(0); currentFolder = File(openTabs[activeTabIndex]); folderStack.clear(); refreshKey++ } }, modifier = Modifier.size(28.dp)) { Text("×", color = Color(0xFF9EADB9)) }
+                    }
+                }
+                IconButton(onClick = { openTabs.add(currentFolder.absolutePath); activeTabIndex = openTabs.lastIndex }) { Icon(Icons.Default.Add, contentDescription = "Nova aba", tint = accentBlue) }
+            }
             if (transferInProgress || transferLabel.isNotBlank()) {
                 Column(Modifier.fillMaxWidth().background(panelDark.copy(alpha = 0.32f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
