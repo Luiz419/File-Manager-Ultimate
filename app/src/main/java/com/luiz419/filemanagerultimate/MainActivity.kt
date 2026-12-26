@@ -29,6 +29,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -112,7 +113,7 @@ private var textBright by mutableStateOf(Color(0xFFEAF2F8))
 private var themeIsLight by mutableStateOf(false)
 private var smoothAnimationsEnabled by mutableStateOf(true)
 private var thumbnailSizePref by mutableStateOf(36f)
-private var folderTint by mutableStateOf(Color(0xFFFFC857))
+private var folderTint: Color by mutableStateOf(Color(0xFFFFC857))
 
 private fun applyAccentPreset(name: String) { accentBlue = when (name) {
     "Azul" -> Color(0xFF42A5F5); "Amarelo" -> Color(0xFFFFD600); "Verde" -> Color(0xFF69F0AE)
