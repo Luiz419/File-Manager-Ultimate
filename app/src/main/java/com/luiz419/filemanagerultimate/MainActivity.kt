@@ -1007,23 +1007,13 @@ fun FileManagerHome() {
                     Text("Sons da interface", modifier = Modifier.weight(1f))
                     Switch(checked = uiSounds, onCheckedChange = { uiSounds = it; context.getSharedPreferences("fm_settings", 0).edit().putBoolean("ui_sounds", it).apply() })
                 }
-                Text("Volume dos sons: ${(soundVolume * 100).toInt()}% (amplificado)")
-                Slider(
-                    value = soundVolume.coerceIn(0f, 1.5f),
-                    onValueChange = { soundVolume = it.coerceIn(0f, 1.5f) },
-                    onValueChangeFinished = {
-                        context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume.coerceIn(0f, 1.5f)).apply()
-                    },
-                    valueRange = 0f..1.5f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = accentBlue,
-                        activeTrackColor = accentBlue,
-                        inactiveTrackColor = accentBlue.copy(alpha = 0.28f),
-                        activeTickColor = Color.Transparent,
-                        inactiveTickColor = Color.Transparent
-                    )
-                )
-                Text("Use o controle para diminuir ou aumentar o volume dos efeitos.")
+                Text("Ganho dos sons da interface: ${(soundVolume * 100).toInt()}% • sem teto definido pelo aplicativo")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { soundVolume = (soundVolume - 0.25f).coerceAtLeast(0f); context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume).apply() }) { Text("− 25%") }
+                    Button(onClick = { soundVolume += 0.25f; context.getSharedPreferences("fm_settings", 0).edit().putFloat("sound_volume", soundVolume).apply() }) { Text("+ 25%") }
+                    Text("Aumente quantas vezes quiser", color = Color(0xFF9EADB9), style = MaterialTheme.typography.bodySmall)
+                }
+                Text("O ganho é enviado diretamente ao player; o volume efetivo depende também do sistema e do alto-falante.")
                 Text("Transparência da HUD lateral: ${(hudOpacity * 100).toInt()}%")
                 Slider(value = hudOpacity, onValueChange = { hudOpacity = it; context.getSharedPreferences("fm_settings", 0).edit().putFloat("hud_opacity", it).apply() }, valueRange = 0.35f..1f)
                 Text("Ajuste a transparência do painel lateral para combinar com o fundo.")
