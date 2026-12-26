@@ -222,7 +222,7 @@ fun FileManagerHome() {
     var settingsDialog by remember { mutableStateOf(false) }
     var backgroundUri by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("background_uri", null)) }
     var uiSounds by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("ui_sounds", true)) }
-    var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f).coerceIn(0f, 1.5f)) }
+    var soundVolume by remember { mutableFloatStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f)) }
     var appLanguage by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("app_language", "Português (Brasil)") ?: "Português (Brasil)") }
     var languageDialog by remember { mutableStateOf(false) }
     var backgroundMusicFile by remember { mutableStateOf<File?>(null) }
@@ -1680,7 +1680,7 @@ private fun playUiSound(context: android.content.Context, event: String = "click
     try {
         val soundRes = R.raw.lateralhud
         val player = MediaPlayer.create(context, soundRes) ?: return
-        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.35f).coerceIn(0f, 1.5f)
+        val volume = context.getSharedPreferences("fm_settings", 0).getFloat("sound_volume", 1.5f)
         player.setVolume(volume, volume)
         player.setOnCompletionListener { mp -> mp.release() }
         player.setOnErrorListener { mp, _, _ -> mp.release(); true }
