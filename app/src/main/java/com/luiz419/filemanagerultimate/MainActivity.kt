@@ -95,6 +95,12 @@ class MainActivity : ComponentActivity() {
         window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         val prefs = getSharedPreferences("fm_settings", 0)
+        // Recarrega a cor dos ícones de pasta salva para que não volte ao padrão ao reabrir.
+        folderTint = when (prefs.getString("folder_tint", "Amarelo") ?: "Amarelo") {
+            "Amarelo" -> Color(0xFFFFC857); "Roxo" -> Color(0xFFCE93D8); "Vermelho" -> Color(0xFFFF5252)
+            "Azul" -> Color(0xFF42A5F5); "Verde" -> Color(0xFF69F0AE); "Branco" -> Color(0xFFECEFF1)
+            "Laranja" -> Color(0xFFFFB74D); else -> Color(0xFFFFC857)
+        }
         smoothAnimationsEnabled = prefs.getBoolean("smooth_animations", true)
         thumbnailSizePref = prefs.getFloat("thumbnail_size", 36f).coerceIn(28f, 64f)
         // O som de inicialização deve tocar somente na abertura real do app, não em recriações por rotação.
