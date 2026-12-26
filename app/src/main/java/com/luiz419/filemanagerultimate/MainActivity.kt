@@ -1133,7 +1133,7 @@ fun FileManagerHome() {
                 }
                 Text("${editorText.length}/262144 caracteres • ${editorText.lineSequence().count()} linhas • limite para evitar travamentos", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                 OutlinedTextField(value = editorText, onValueChange = { nextText ->
-                    if (nextText != editorText) {
+                    if (nextText.length <= 262144 && nextText != editorText) {
                         undoStack.add(editorText)
                         if (undoStack.size > 100) undoStack.removeAt(0)
                         redoStack.clear()
@@ -1607,7 +1607,7 @@ private fun FtpControlDialog(onDismiss: () -> Unit) {
                 }
                 remoteEntries.forEach { entry ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(entry, modifier = Modifier.weight(1f).clickable { val name=entry.removePrefix("[DIR] ").removePrefix("[FILE] "); if(entry.startsWith("[DIR]")) remotePath=remotePath.trimEnd('/') + "/" + name else remotePath=remotePath.trimEnd("/") + "/" + name; localPath=Environment.getExternalStorageDirectory().absolutePath + "/" + name })
+                        Text(entry, modifier = Modifier.weight(1f).clickable { val name=entry.removePrefix("[DIR] ").removePrefix("[FILE] "); if(entry.startsWith("[DIR]")) remotePath=remotePath.trimEnd('/') + "/" + name else remotePath=remotePath.trimEnd('/') + "/" + name; localPath=Environment.getExternalStorageDirectory().absolutePath + "/" + name })
                         if(entry.startsWith("[FILE]")) TextButton(onClick = { val p=remotePort.toIntOrNull(); val name=entry.removePrefix("[FILE] "); val remote=remotePath.trimEnd("/") + "/" + name; val local=Environment.getExternalStorageDirectory().absolutePath + "/" + name; Thread { val msg=performFtpAction(host,p,remoteUser,remotePassword,"download",remote,local,""); context.mainExecutor.execute { resultText=msg } }.start() }) { Text("Baixar") }
                     }
                 }
