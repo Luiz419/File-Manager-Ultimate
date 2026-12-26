@@ -170,6 +170,8 @@ fun FileManagerHome() {
     var newTxtName by remember { mutableStateOf("novo_arquivo.txt") }
     var newFolderName by remember { mutableStateOf("") }
     var viewerFile by remember { mutableStateOf<File?>(null) }
+    var imageEditorFile by remember { mutableStateOf<File?>(null) }
+    var hexEditorFile by remember { mutableStateOf<File?>(null) }
     var viewMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("view_mode", "Lista") ?: "Lista") }
     var fontScalePref by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("font_scale", 1f)) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -490,6 +492,7 @@ fun FileManagerHome() {
                             },
                             onRename = { renameTarget = file; renameText = file.name },
                             onEdit = { editorFile = file; editorText = try { file.readText().take(1_000_000) } catch (_: Exception) { "" } },
+                            onHex = { hexEditorFile = file },
                             selected = selectedFiles.contains(file),
                             selectionMode = selectedFiles.isNotEmpty(),
                             onToggleSelection = { playUiSound(context, "select"); if (selectedFiles.contains(file)) selectedFiles.remove(file) else selectedFiles.add(file) },
@@ -968,7 +971,13 @@ fun FileManagerHome() {
     }
 
     if (viewerFile != null) {
-        MediaViewerDialog(file = viewerFile!!, onDismiss = { viewerFile = null })
+        MediaViewerDialog(file = viewerFile!!, onDismiss = { viewerFile = null }, onEditImage = { imageEditorFile = viewerFile; viewerFile = null })
+    }
+    if (imageEditorFile != null) {
+        ImageEditorDialog(file = imageEditorFile!!, onDismiss = { imageEditorFile = null })
+    }
+    if (hexEditorFile != null) {
+        HexEditorDialog(file = hexEditorFile!!, onDismiss = { hexEditorFile = null })
     }
 
     if (createTxtDialog) {
@@ -1007,7 +1016,7 @@ fun FileManagerHome() {
 }
 
 @Composable
-private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
+private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: () -> Unit) {
     val context = LocalContext.current
     val ext = file.extension.lowercase()
     var audioPlayer by remember(file.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
@@ -1019,11 +1028,12 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxSize().background(Color.Black).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(file.name, modifier = Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (ext in listOf("png","jpg","jpeg","webp","bmp")) TextButton(onClick = onEditImage) { Text("Editar imagem") }
                 TextButton(onClick = onDismiss) { Text("Fechar") }
             }
             when (ext) {
                 "png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff", "heic", "heif", "avif" -> AndroidView(
-                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(BitmapFactory.decodeFile(file.absolutePath)) } },
+                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(decodeThumbnailBitmap(file, 900)) } },
                     modifier = Modifier.fillMaxSize().weight(1f)
                 )
                 "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg" -> AndroidView(
@@ -1052,9 +1062,108 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit) {
     }
 }
 
+
+@Composable
+private fun HexEditorDialog(file: File, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var data by remember(file.absolutePath) { mutableStateOf(try { if (file.length() <= 8L * 1024L * 1024L) file.readBytes() else ByteArray(0) } catch (_: Exception) { ByteArray(0) }) }
+    var offsetText by remember(file.absolutePath) { mutableStateOf("0") }
+    var byteText by remember(file.absolutePath) { mutableStateOf("00") }
+    var errorText by remember(file.absolutePath) { mutableStateOf(if (file.length() > 8L * 1024L * 1024L) "Editor hexadecimal limitado a arquivos de até 8 MiB para preservar memória." else "") }
+    var dirty by remember(file.absolutePath) { mutableStateOf(false) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(appDark).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("HEX • ${file.name}", modifier = Modifier.weight(1f), color = textBright, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = onDismiss) { Text("Fechar") }
+                Button(enabled = dirty && errorText.isBlank(), onClick = {
+                    Thread {
+                        try {
+                            val backup = File(file.parentFile, file.name + ".bak")
+                            file.copyTo(backup, overwrite = true)
+                            file.writeBytes(data)
+                            context.mainExecutor.execute { dirty = false; Toast.makeText(context, "Bytes salvos; backup .bak criado", Toast.LENGTH_LONG).show() }
+                        } catch (e: Exception) { context.mainExecutor.execute { errorText = "Erro ao salvar: ${e.message}" } }
+                    }.start()
+                }) { Text("Salvar") }
+            }
+            Text("Tamanho: ${data.size} bytes • offset hexadecimal • edição em memória", color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+            if (errorText.isNotBlank()) Text(errorText, color = Color(0xFFFF8A80))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(offsetText, { offsetText = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(8) }, label = { Text("Offset (hex)") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(byteText, { byteText = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(2) }, label = { Text("Byte (hex)") }, modifier = Modifier.weight(1f), singleLine = true)
+                Button(enabled = errorText.isBlank() && byteText.length in 1..2, onClick = {
+                    val pos = offsetText.toLongOrNull(16)
+                    val value = byteText.toIntOrNull(16)
+                    if (pos != null && value != null && pos >= 0 && pos < data.size) {
+                        val changed = data.copyOf(); changed[pos.toInt()] = value.toByte(); data = changed; dirty = true
+                        Toast.makeText(context, "Byte atualizado no offset 0x${pos.toString(16).uppercase()}", Toast.LENGTH_SHORT).show()
+                    } else errorText = "Offset ou byte inválido."
+                }) { Text("Aplicar") }
+            }
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                val rows = (data.size + 15) / 16
+                items(rows) { row ->
+                    val start = row * 16
+                    val chunk = data.sliceArray(start until minOf(start + 16, data.size))
+                    val hex = chunk.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }.padEnd(47)
+                    val ascii = chunk.map { b -> val c = b.toInt() and 0xFF; if (c in 32..126) c.toChar() else '.' }.joinToString("")
+                    Text("%08X  %s  |%s|".format(start, hex, ascii), color = textBright, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageEditorDialog(file: File, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var bitmap by remember(file.absolutePath) { mutableStateOf(decodeThumbnailBitmap(file, 1400)) }
+    var rotation by remember(file.absolutePath) { mutableIntStateOf(0) }
+    var quality by remember(file.absolutePath) { mutableIntStateOf(92) }
+    var error by remember(file.absolutePath) { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(appDark).padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Editor de imagem", modifier = Modifier.weight(1f), color = textBright)
+                TextButton(onClick = onDismiss) { Text("Fechar") }
+            }
+            Text(file.name, color = Color(0xFF9EADB9), style = MaterialTheme.typography.labelSmall)
+            if (bitmap != null) AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } }, update = { it.setImageBitmap(bitmap) }, modifier = Modifier.weight(1f).fillMaxWidth())
+            else Text("Não foi possível decodificar esta imagem.", color = Color(0xFFFF8A80))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(enabled = bitmap != null, onClick = {
+                    val source = bitmap ?: return@OutlinedButton
+                    val matrix = android.graphics.Matrix().apply { postRotate(90f) }
+                    bitmap = android.graphics.Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+                    rotation = (rotation + 90) % 360
+                }) { Text("Girar 90°") }
+                OutlinedButton(enabled = bitmap != null, onClick = {
+                    val source = bitmap ?: return@OutlinedButton
+                    bitmap = android.graphics.Bitmap.createBitmap(source, 0, 0, source.width, source.height, android.graphics.Matrix().apply { postScale(-1f, 1f) }, true)
+                }) { Text("Espelhar") }
+            }
+            Text("Qualidade JPEG: $quality%")
+            Slider(value = quality.toFloat(), onValueChange = { quality = it.toInt() }, valueRange = 50f..100f, steps = 9)
+            if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
+            Button(enabled = bitmap != null, modifier = Modifier.fillMaxWidth(), onClick = {
+                val source = bitmap ?: return@Button
+                val output = File(file.parentFile, file.nameWithoutExtension + "_editado.jpg")
+                Thread {
+                    try {
+                        output.outputStream().use { stream -> source.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, stream) }
+                        context.mainExecutor.execute { Toast.makeText(context, "Cópia salva: ${output.name}", Toast.LENGTH_LONG).show() }
+                    } catch (e: Exception) { context.mainExecutor.execute { error = "Falha: ${e.message}" } }
+                }.start()
+            }) { Text("Salvar cópia JPEG") }
+            Text("A imagem é carregada em resolução reduzida para evitar falta de memória. O original não é sobrescrito.", color = Color(0xFF9EADB9), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, fontScalePref: Float, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit) {
+private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onToggleSelection: () -> Unit, compactRows: Boolean, showFileSize: Boolean, fontScalePref: Float, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit, onExtract: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onZip: () -> Unit, onEdit: () -> Unit, onHex: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     val rowColor by animateColorAsState(targetValue = if (selected) Color(0xFF243D52) else panelDark.copy(alpha = 0.42f), animationSpec = if (smoothAnimationsEnabled) tween(180) else androidx.compose.animation.core.snap(), label = "fileRowColor")
     val rowScale by animateFloatAsState(targetValue = if (selected) 1.015f else 1f, animationSpec = if (smoothAnimationsEnabled) tween(180) else androidx.compose.animation.core.snap(), label = "fileRowScale")
@@ -1081,6 +1190,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
                 DropdownMenuItem(text = { Text("Extrair aqui / abrir arquivo compactado") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
             if (!file.isDirectory && file.extension.lowercase() in listOf("txt","md","json","lua","xml","html","kt","java","ini","cfg","log","csv","yaml","yml","toml","properties","sh","py","js","css","sql")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
+            DropdownMenuItem(text = { Text("Editor hexadecimal") }, onClick = { menuExpanded = false; onHex() })
             DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })
             DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })
             DropdownMenuItem(text = { Text("Compactar ZIP") }, onClick = { menuExpanded = false; onZip() })
