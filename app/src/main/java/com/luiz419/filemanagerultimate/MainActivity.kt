@@ -204,6 +204,8 @@ fun FileManagerHome() {
     var viewerFile by remember { mutableStateOf<File?>(null) }
     var imageEditorFile by remember { mutableStateOf<File?>(null) }
     var hexEditorFile by remember { mutableStateOf<File?>(null) }
+    var exeAnalyzerDialog by remember { mutableStateOf(false) }
+    var exeAnalyzerReport by remember { mutableStateOf("Selecione exatamente um arquivo EXE na lista e abra esta ferramenta.") }
     var viewMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("view_mode", "Lista") ?: "Lista") }
     var sortMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("sort_mode", "Nome") ?: "Nome") }
     var fontScalePref by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("font_scale", 1f)) }
@@ -218,6 +220,7 @@ fun FileManagerHome() {
     var showFileSize by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("show_file_size", true)) }
     var editorFile by remember { mutableStateOf<File?>(null) }
     var editorText by remember { mutableStateOf("") }
+    var archiveEditTarget by remember { mutableStateOf<Pair<File, String>?>(null) }
     var rootOutput by remember { mutableStateOf("") }
     var rootTerminalOpen by remember { mutableStateOf(false) }
     var rootCommand by remember { mutableStateOf("id") }
@@ -244,20 +247,23 @@ fun FileManagerHome() {
     var ftpControlOpen by remember { mutableStateOf(false) }
     var archiveBrowsingFile by remember { mutableStateOf<File?>(null) }
     var archiveBrowsingPath by remember { mutableStateOf("") }
+    var isoBrowsingFile by remember { mutableStateOf<File?>(null) }
+    var isoBrowsingPath by remember { mutableStateOf("") }
 
     // Botão voltar: fecha camadas abertas antes de navegar para a pasta anterior.
-    BackHandler(enabled = drawerState.isOpen || settingsDialog || languageDialog || ftpControlOpen || rootTerminalOpen || editorFile != null || viewerFile != null || imageEditorFile != null || hexEditorFile != null || archiveBrowsingFile != null || rarBrowseCurrent != null || folderStack.isNotEmpty() || currentFolder.absolutePath != Environment.getExternalStorageDirectory().absolutePath || activeTabIndex > 0) {
+    BackHandler(enabled = drawerState.isOpen || settingsDialog || languageDialog || ftpControlOpen || rootTerminalOpen || editorFile != null || viewerFile != null || imageEditorFile != null || hexEditorFile != null || archiveBrowsingFile != null || isoBrowsingFile != null || rarBrowseCurrent != null || folderStack.isNotEmpty() || currentFolder.absolutePath != Environment.getExternalStorageDirectory().absolutePath || activeTabIndex > 0) {
         when {
             drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
             languageDialog -> languageDialog = false
             settingsDialog -> settingsDialog = false
             ftpControlOpen -> ftpControlOpen = false
             rootTerminalOpen -> rootTerminalOpen = false
-            editorFile != null -> editorFile = null
+            editorFile != null -> { editorFile = null; archiveEditTarget = null }
             viewerFile != null -> viewerFile = null
             imageEditorFile != null -> imageEditorFile = null
             hexEditorFile != null -> hexEditorFile = null
             archiveBrowsingFile != null -> { if (archiveBrowsingPath.isNotEmpty()) { val parent = archiveBrowsingPath.substringBeforeLast("/", ""); archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/" } else { archiveBrowsingFile = null; archiveBrowsingPath = "" } }
+            isoBrowsingFile != null -> { if (isoBrowsingPath.isNotEmpty()) { val p = isoBrowsingPath.trimEnd('/').substringBeforeLast("/", ""); isoBrowsingPath = if (p.isEmpty()) "" else "$p/" } else { isoBrowsingFile = null; isoBrowsingPath = "" } }
             rarBrowseCurrent != null && rarBrowseCurrent != rarBrowseRoot -> rarBrowseCurrent = rarBrowseCurrent?.parentFile
             rarBrowseCurrent != null -> { rarBrowseCurrent = null; rarBrowseRoot = null }
             folderStack.isNotEmpty() -> { currentFolder = folderStack.removeAt(folderStack.lastIndex); refreshKey++ }
@@ -436,6 +442,7 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
                         DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; settingsDialog = true })
                         
+                        DropdownMenuItem(text = { Text("Analisador EXE → APK (experimental)") }, onClick = { menuExpanded = false; val exe = selectedFiles.singleOrNull(); if (exe == null || !exe.extension.equals("exe", true)) { Toast.makeText(context, "Selecione exatamente um arquivo .EXE antes de abrir o analisador.", Toast.LENGTH_LONG).show() } else { exeAnalyzerReport = analyzeWindowsExe(exe); exeAnalyzerDialog = true } })
                         DropdownMenuItem(text = { Text("Terminal ROOT") }, onClick = { menuExpanded = false; rootTerminalOpen = true })
                     }
                 },
@@ -582,23 +589,34 @@ fun FileManagerHome() {
                                     folderStack.add(currentFolder)
                                     currentFolder = file
                                     refreshKey++
-                                } else if (file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg")) {
-                                    if (file.length() <= 262144L) {
-                                        editorFile = file
-                                        editorText = try { file.readText() } catch (_: Exception) { "" }
+                                } else if (file.extension.lowercase() in MEGADRIVE_BINARY_EXTENSIONS || file.extension.equals("obj", true)) {
+                                    hexEditorFile = file
+                                } else if (isEditableTextFile(file)) {
+                                    if (file.length() <= 65536L) {
+                                        try {
+                                            val loadedText = readTextFileSafely(file)
+                                            editorFile = file
+                                            editorText = loadedText
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Não foi possível abrir texto: ${e.message}", Toast.LENGTH_LONG).show()
+                                        }
                                     } else {
-                                        Toast.makeText(context, "Arquivo TXT/texto muito grande (${readableSize(file.length())}). Limite do editor: 256 KB para evitar travamentos. Abra com outro aplicativo.", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "Arquivo texto muito grande (${readableSize(file.length())}). Limite seguro: 64 KB.", Toast.LENGTH_LONG).show()
                                     }
-                                } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga")) {
+                                } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga","ac3","eac3","dts","mka","mid","midi","mod","xm","it","s3m","m4b","caf","au","snd","voc")) {
                                     backgroundMusicFile = file
-                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mid","midi")) {
+                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","jpe","jfif","pjpeg","pjp","psd","raw","dng","cr2","nef","arw","orf","rw2","svg","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mpe","mpv","m2v","ts","mts","m2ts","vob","ogv","flv","wmv","asf","f4v","divx","xvid","mid","midi")) {
                                     viewerFile = file
+                                } else if (file.extension.equals("iso", true)) { isoBrowsingFile = file; isoBrowsingPath = ""
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                                     if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else if (file.extension.equals("rar", true)) { val cacheRoot = File(context.cacheDir, "rar_browse_" + file.nameWithoutExtension); Thread { try { cacheRoot.deleteRecursively(); cacheRoot.mkdirs(); Junrar.extract(file, cacheRoot); context.mainExecutor.execute { rarBrowseRoot = cacheRoot; rarBrowseCurrent = cacheRoot } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao abrir RAR: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
-                                } else openFile(context, file)
+                                } else {
+                                    // Sempre abrir internamente: formatos desconhecidos vão para o visualizador hexadecimal.
+                                    hexEditorFile = file
+                                }
                             },
                             onRename = { renameTarget = file; renameText = file.name },
-                            onEdit = { if (file.length() <= 262144L) { editorFile = file; editorText = try { file.readText() } catch (_: Exception) { "" } } else Toast.makeText(context, "Arquivo muito grande (${readableSize(file.length())}). Limite do editor: 256 KB.", Toast.LENGTH_LONG).show() },
+                            onEdit = { if (file.length() <= 65536L) { try { editorText = readTextFileSafely(file); editorFile = file } catch (e: Exception) { Toast.makeText(context, "Não foi possível abrir texto: ${e.message}", Toast.LENGTH_LONG).show() } } else Toast.makeText(context, "Arquivo muito grande (${readableSize(file.length())}). Limite seguro: 64 KB.", Toast.LENGTH_LONG).show() },
                             onHex = { hexEditorFile = file },
                             selected = selectedFiles.contains(file),
                             selectionMode = selectedFiles.isNotEmpty(),
@@ -628,6 +646,21 @@ fun FileManagerHome() {
     }
 
 
+
+    if (exeAnalyzerDialog) {
+        AlertDialog(
+            onDismissRequest = { exeAnalyzerDialog = false },
+            title = { Text("Analisador EXE → APK") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                    Text(exeAnalyzerReport)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Aviso: análise de EXE não converte automaticamente o programa em APK. Para execução Android é necessário portar/reimplementar o código ou usar camada de compatibilidade/virtualização apropriada.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { exeAnalyzerDialog = false }) { Text("Fechar") } }
+        )
+    }
 
     if (bulkRenameDialog) {
         AlertDialog(
@@ -804,7 +837,67 @@ fun FileManagerHome() {
         )
     }
 
+    if (isoBrowsingFile != null) {
+        val isoFile = isoBrowsingFile!!
+        BackHandler(enabled = true) {
+            val p = isoBrowsingPath.trimEnd('/').substringBeforeLast("/", "")
+            if (isoBrowsingPath.isNotEmpty()) isoBrowsingPath = if (p.isEmpty()) "" else "$p/"
+            else { isoBrowsingFile = null; isoBrowsingPath = "" }
+        }
+        val entries = remember(isoFile, isoBrowsingPath) { try { listIsoDirectory(isoFile, isoBrowsingPath) } catch (_: Exception) { emptyList() } }
+        AlertDialog(
+            modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp), containerColor = appDark,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            onDismissRequest = { isoBrowsingFile = null; isoBrowsingPath = "" },
+            title = { Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isoBrowsingPath.isNotEmpty()) TextButton(onClick = { val p = isoBrowsingPath.trimEnd('/').substringBeforeLast("/", ""); isoBrowsingPath = if (p.isEmpty()) "" else "$p/" }) { Text("← Voltar") }
+                    Text(isoFile.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("/" + isoBrowsingPath, style = MaterialTheme.typography.labelSmall, color = Color(0xFF9EADB9))
+            } },
+            text = { Column(Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(rememberScrollState())) {
+                if (entries.isEmpty()) Text("Pasta vazia ou ISO não compatível.")
+                entries.forEach { entry ->
+                    Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (entry.isDirectory) "📁 " else "📄 ") + entry.name, Modifier.weight(1f).clickable {
+                            if (entry.isDirectory) isoBrowsingPath += entry.name.trimEnd('/') + "/"
+                            else Thread { try {
+                                val tmp = File(context.cacheDir, "iso_preview_" + System.nanoTime() + "_" + entry.name.substringAfterLast('/'))
+                                extractIsoEntry(isoFile, entry, tmp)
+                                context.mainExecutor.execute { openFile(context, tmp) }
+                            } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ISO: " + e.message, Toast.LENGTH_LONG).show() } } }.start()
+                        })
+                        if (!entry.isDirectory) TextButton(onClick = { Thread { try {
+                            val target = File(currentFolder, entry.name.substringAfterLast('/'))
+                            extractIsoEntry(isoFile, entry, target)
+                            context.mainExecutor.execute { Toast.makeText(context, "Extraído: " + target.name, Toast.LENGTH_SHORT).show(); refreshKey++ }
+                        } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha: " + e.message, Toast.LENGTH_LONG).show() } } }.start() }) { Text("Extrair") }
+                    }
+                }
+            } },
+            confirmButton = { TextButton(onClick = { isoBrowsingFile = null; isoBrowsingPath = "" }) { Text("Fechar") } },
+            dismissButton = { TextButton(onClick = { Thread { try {
+                val dest = File(currentFolder, isoFile.nameWithoutExtension + "_ISO")
+                extractIsoDirectory(isoFile, "", dest)
+                context.mainExecutor.execute { Toast.makeText(context, "ISO extraída para " + dest.name, Toast.LENGTH_LONG).show(); refreshKey++ }
+            } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro extração: " + e.message, Toast.LENGTH_LONG).show() } } }.start() }) { Text("Extrair tudo") } }
+        )
+    }
+
     if (archiveBrowsingFile != null) {
+        // BackHandler local ao navegador de ZIP: intercepta o voltar do sistema antes
+        // do dismiss do Dialog e sobe um nível; na raiz, fecha o arquivo compactado.
+        BackHandler(enabled = true) {
+            val normalized = archiveBrowsingPath.trimEnd('/')
+            if (normalized.isNotEmpty()) {
+                val slash = normalized.lastIndexOf('/')
+                archiveBrowsingPath = if (slash >= 0) normalized.substring(0, slash + 1) else ""
+            } else {
+                archiveBrowsingFile = null
+                archiveBrowsingPath = ""
+            }
+        }
         val archive = archiveBrowsingFile!!
         var entryMenu by remember { mutableStateOf<String?>(null) }
         var destinationDialogEntry by remember { mutableStateOf<String?>(null) }
@@ -841,8 +934,9 @@ fun FileManagerHome() {
                         if (archiveBrowsingPath.isNotEmpty()) {
                             TextButton(onClick = {
                                 playUiSound(context, "back")
-                                val parent = archiveBrowsingPath.substringBeforeLast('/', "")
-                                archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/"
+                                val normalized = archiveBrowsingPath.trimEnd('/')
+                                val slash = normalized.lastIndexOf('/')
+                                archiveBrowsingPath = if (slash >= 0) normalized.substring(0, slash + 1) else ""
                             }) { Text("← Voltar") }
                         }
                         Text(archive.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -870,12 +964,19 @@ fun FileManagerHome() {
                                         } else {
                                             Thread {
                                                 try {
-                                                    val extracted = File(context.cacheDir, "archive_preview_" + name)
+                                                    val entryPathForOpen = archiveBrowsingPath + name
+                                                    val extracted = File(context.cacheDir, "archive_preview_" + entryPathForOpen.replace('/', '_'))
                                                     java.util.zip.ZipFile(archive).use { zip ->
-                                                        val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                        val entry = zip.getEntry(entryPathForOpen) ?: error("Entrada não encontrada")
                                                         zip.getInputStream(entry).use { input -> extracted.outputStream().use { output -> input.copyTo(output) } }
                                                     }
-                                                    context.mainExecutor.execute { openFile(context, extracted) }
+                                                    context.mainExecutor.execute {
+                                                        if (isEditableTextFile(extracted) && extracted.length() <= 262144L) {
+                                                            archiveEditTarget = archive to entryPathForOpen
+                                                            editorFile = extracted
+                                                            editorText = try { extracted.readText(Charsets.UTF_8) } catch (_: Exception) { extracted.readText() }
+                                                        } else openFile(context, extracted)
+                                                    }
                                                 } catch (e: Exception) {
                                                     context.mainExecutor.execute { Toast.makeText(context, "Não foi possível abrir: ${e.message}", Toast.LENGTH_LONG).show() }
                                                 }
@@ -899,12 +1000,19 @@ fun FileManagerHome() {
                                             if (kind == "DIR") archiveBrowsingPath = entryPath
                                             else Thread {
                                                 try {
-                                                    val extracted = File(context.cacheDir, "archive_preview_" + name)
+                                                    val entryPathForOpen = archiveBrowsingPath + name
+                                                    val extracted = File(context.cacheDir, "archive_preview_" + entryPathForOpen.replace('/', '_'))
                                                     java.util.zip.ZipFile(archive).use { zip ->
-                                                        val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                        val entry = zip.getEntry(entryPathForOpen) ?: error("Entrada não encontrada")
                                                         zip.getInputStream(entry).use { input -> extracted.outputStream().use { output -> input.copyTo(output) } }
                                                     }
-                                                    context.mainExecutor.execute { openFile(context, extracted) }
+                                                    context.mainExecutor.execute {
+                                                        if (isEditableTextFile(extracted) && extracted.length() <= 262144L) {
+                                                            archiveEditTarget = archive to entryPathForOpen
+                                                            editorFile = extracted
+                                                            editorText = try { extracted.readText(Charsets.UTF_8) } catch (_: Exception) { extracted.readText() }
+                                                        } else openFile(context, extracted)
+                                                    }
                                                 } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao abrir: ${e.message}", Toast.LENGTH_LONG).show() } }
                                             }.start()
                                         })
@@ -1172,24 +1280,36 @@ fun FileManagerHome() {
         var replaceDialogOpen by remember(editorFile?.absolutePath) { mutableStateOf(false) }
         var findText by remember(editorFile?.absolutePath) { mutableStateOf("") }
         var replaceText by remember(editorFile?.absolutePath) { mutableStateOf("") }
-        Dialog(onDismissRequest = { editorFile = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Dialog(onDismissRequest = { editorFile = null; archiveEditTarget = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Column(Modifier.fillMaxSize().background(appDark).padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(editorFile?.name ?: "Editor", modifier = Modifier.weight(1f), color = textBright, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton(enabled = undoStack.isNotEmpty(), onClick = { if (undoStack.isNotEmpty()) { redoStack.add(editorText); editorText = undoStack.removeAt(undoStack.lastIndex) } }) { Text("Desfazer") }
                     TextButton(enabled = redoStack.isNotEmpty(), onClick = { if (redoStack.isNotEmpty()) { undoStack.add(editorText); editorText = redoStack.removeAt(redoStack.lastIndex) } }) { Text("Refazer") }
                     TextButton(onClick = { replaceDialogOpen = true }) { Text("Substituir") }
-                    TextButton(onClick = { playUiSound(context, "exit"); editorFile = null }) { Text("Fechar") }
+                    TextButton(onClick = { playUiSound(context, "exit"); editorFile = null; archiveEditTarget = null }) { Text("Fechar") }
                     Button(onClick = {
                         val target = editorFile
                         if (target != null) Thread {
                             try {
-                                if (target.exists() && target.isFile) {
-                                    val backup = File(target.parentFile, target.name + ".bak")
-                                    target.copyTo(backup, overwrite = true)
+                                val archiveTarget = archiveEditTarget
+                                if (archiveTarget != null) {
+                                    val (sourceArchive, zipEntryPath) = archiveTarget
+                                    val staged = File(context.cacheDir, "fm_zip_edit_" + System.nanoTime() + "_" + target.name)
+                                    staged.writeText(editorText, Charsets.UTF_8)
+                                    val archiveBackup = File(sourceArchive.parentFile, sourceArchive.name + ".bak")
+                                    sourceArchive.copyTo(archiveBackup, overwrite = true)
+                                    if (!rewriteZipEntryWithFile(sourceArchive, zipEntryPath, staged)) error("Não foi possível substituir a entrada no ZIP")
+                                    staged.delete()
+                                    context.mainExecutor.execute { Toast.makeText(context, "Código salvo dentro do ZIP • backup .bak criado", Toast.LENGTH_SHORT).show(); refreshKey++ }
+                                } else {
+                                    if (target.exists() && target.isFile) {
+                                        val backup = File(target.parentFile, target.name + ".bak")
+                                        target.copyTo(backup, overwrite = true)
+                                    }
+                                    target.writeText(editorText, Charsets.UTF_8)
+                                    context.mainExecutor.execute { Toast.makeText(context, "Arquivo salvo • backup .bak atualizado", Toast.LENGTH_SHORT).show(); refreshKey++ }
                                 }
-                                target.writeText(editorText)
-                                context.mainExecutor.execute { Toast.makeText(context, "Arquivo salvo • backup .bak atualizado", Toast.LENGTH_SHORT).show(); refreshKey++ }
                             } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() } }
                         }.start()
                     }) { Text("Salvar") }
@@ -1198,11 +1318,11 @@ fun FileManagerHome() {
                 OutlinedTextField(value = editorText, onValueChange = { nextText ->
                     if (nextText.length <= 262144 && nextText != editorText) {
                         undoStack.add(editorText)
-                        if (undoStack.size > 100) undoStack.removeAt(0)
+                        if (undoStack.size > 20) undoStack.removeAt(0)
                         redoStack.clear()
                         editorText = nextText
                     }
-                }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = 12000, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
+                }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = 200, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
                 if (replaceDialogOpen) AlertDialog(onDismissRequest = { replaceDialogOpen = false }, title = { Text("Buscar e substituir") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Texto para buscar") }, singleLine = true); OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Substituir por") }, singleLine = true); Text("Ocorrências: ${if (findText.isBlank()) 0 else Regex(Regex.escape(findText)).findAll(editorText).count()}") } }, confirmButton = { TextButton(onClick = { if (findText.isNotBlank()) { val count = Regex(Regex.escape(findText)).findAll(editorText).count(); editorText = editorText.replace(findText, replaceText); Toast.makeText(context, "$count ocorrência(s) substituída(s)", Toast.LENGTH_SHORT).show() }; replaceDialogOpen = false }) { Text("Substituir tudo") } }, dismissButton = { TextButton(onClick = { replaceDialogOpen = false }) { Text("Cancelar") } })
             }
         }
@@ -1355,11 +1475,11 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
                 TextButton(onClick = onDismiss) { Text("Fechar") }
             }
             when (ext) {
-                "png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff", "heic", "heif", "avif" -> AndroidView(
+                "png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff", "heic", "heif", "avif", "jpe", "jfif", "pjpeg", "pjp", "psd", "raw", "dng", "cr2", "nef", "arw", "orf", "rw2", "svg" -> AndroidView(
                     factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(decodeThumbnailBitmap(file, 900)) } },
                     modifier = Modifier.fillMaxSize().weight(1f)
                 )
-                "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg" -> Column(Modifier.fillMaxSize().weight(1f)) {
+                "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg", "mpe", "mpv", "m2v", "ts", "mts", "m2ts", "vob", "ogv", "flv", "wmv", "asf", "f4v", "divx", "xvid" -> Column(Modifier.fillMaxSize().weight(1f)) {
                     AndroidView(
                         factory = { ctx -> VideoView(ctx).apply {
                             videoView = this
@@ -1392,7 +1512,7 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
                     }) { Text("Exportar trecho MP4") }
                     if (mediaError.isNotBlank()) Text(mediaError, color = Color(0xFFFF8A80))
                 }
-                 "mp3", "ogg", "wav", "m4a", "flac", "aac", "wma", "opus", "mid", "midi" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                 "mp3", "ogg", "wav", "m4a", "flac", "aac", "wma", "opus", "amr", "aiff", "aif", "ape", "mpc", "3ga", "ac3", "eac3", "dts", "mka", "mid", "midi", "mod", "xm", "it", "s3m", "m4b", "caf", "au", "snd", "voc" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = accentBlue, modifier = Modifier.size(72.dp))
                     Text(file.name, color = Color.White)
                     if (mediaError.isNotBlank()) Text(mediaError, color = Color(0xFFFF8A80))
@@ -1568,7 +1688,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
             if (!file.isDirectory && file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                 DropdownMenuItem(text = { Text("Extrair aqui / abrir arquivo compactado") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
-            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
+            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg","lib","equ","s28","tst")) DropdownMenuItem(text = { Text("Editar código/ASM Mega Drive") }, onClick = { menuExpanded = false; onEdit() })
             DropdownMenuItem(text = { Text("Editor hexadecimal") }, onClick = { menuExpanded = false; onHex() })
             DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })
             DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })
@@ -1821,7 +1941,7 @@ private fun extractRarFile(context: android.content.Context, rar: File, currentF
 
 private fun openFile(context: android.content.Context, file: File) {
     val extension = file.extension.lowercase()
-    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
+    val mime = when (extension) { "doc" -> "application/msword"; "obj" -> "application/octet-stream"; "s28" -> "text/plain"; else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*" }
     val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, mime)
@@ -1841,6 +1961,150 @@ private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphi
         while (bounds.outWidth / (sample * 2) >= targetPixels && bounds.outHeight / (sample * 2) >= targetPixels) sample *= 2
         BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
     } catch (_: Exception) { null }
+}
+
+private val MEGADRIVE_BINARY_EXTENSIONS = setOf(
+    "dat","bin","68k","rom","md","gen","smd","sms","gg","sg","32x",
+    "art","tile","tiles","map","mapp","met","mne","nem","kos","kosinski",
+    "pal","palette","plc","dplc","raw","unc","pcm","wav","vram","cram",
+    "spr","sprite","obj","ani","anim","frame","tbl","table","offset",
+    "macro","mac","lst","rel","abs","o","out","pat","pattern","chunk",
+    "block","layout","collision","col","height","angle","sfx","mus","bin",
+    "s1","s2","s3","s3k","scd","ssf","p"
+)
+
+private fun readTextFileSafely(file: File): String {
+    require(file.isFile) { "Não é um arquivo regular." }
+    require(file.length() <= 65536L) { "O arquivo ultrapassa 64 KB." }
+    val bytes = file.inputStream().use { input ->
+        val buffer = ByteArray(65537)
+        val count = input.read(buffer)
+        if (count > 65536) throw IllegalArgumentException("O arquivo ultrapassa 64 KB.")
+        buffer.copyOf(count.coerceAtLeast(0))
+    }
+    if (bytes.any { it == 0.toByte() }) throw IllegalArgumentException("O arquivo contém dados binários.")
+    return String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
+}
+
+private fun isEditableTextFile(file: File): Boolean {
+    return file.extension.lowercase() in setOf(
+        "txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml",
+        "kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties",
+        "sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp",
+        "cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat",
+        "cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg",
+        "lib","equ","s28","tst","lst","mac","bin"
+    )
+}
+
+
+private data class IsoEntry(val name: String, val extentSector: Long, val size: Long, val isDirectory: Boolean)
+private fun isoUInt32LE(bytes: ByteArray, offset: Int): Long =
+    (bytes[offset].toLong() and 0xFF) or ((bytes[offset + 1].toLong() and 0xFF) shl 8) or
+    ((bytes[offset + 2].toLong() and 0xFF) shl 16) or ((bytes[offset + 3].toLong() and 0xFF) shl 24)
+
+private fun isoRootEntry(iso: File): IsoEntry {
+    java.io.RandomAccessFile(iso, "r").use { raf ->
+        raf.seek(16L * 2048L)
+        val pvd = ByteArray(2048); raf.readFully(pvd)
+        if ((pvd[0].toInt() and 0xFF) != 1 || String(pvd, 1, 5, Charsets.US_ASCII) != "CD001")
+            throw IllegalArgumentException("ISO 9660 inválida ou não suportada")
+        val length = pvd[156].toInt() and 0xFF
+        if (length < 34) throw IllegalArgumentException("Registro raiz inválido")
+        val rec = pvd.copyOfRange(156, 156 + length)
+        return IsoEntry("", isoUInt32LE(rec, 2), isoUInt32LE(rec, 10), true)
+    }
+}
+private fun listIsoDirectory(iso: File, path: String): List<IsoEntry> {
+    var dir = isoRootEntry(iso)
+    for (part in path.trim('/').split('/').filter { it.isNotBlank() }) {
+        dir = listIsoRecords(iso, dir).firstOrNull { it.isDirectory && it.name.equals(part, true) }
+            ?: throw IllegalArgumentException("Diretório ISO não encontrado: $part")
+    }
+    return listIsoRecords(iso, dir).sortedWith(compareBy<IsoEntry> { !it.isDirectory }.thenBy { it.name.lowercase() })
+}
+private fun listIsoRecords(iso: File, directory: IsoEntry): List<IsoEntry> {
+    if (directory.size <= 0 || directory.size > 64L * 1024L * 1024L) throw IllegalArgumentException("Tamanho do diretório ISO inválido")
+    java.io.RandomAccessFile(iso, "r").use { raf ->
+        raf.seek(directory.extentSector * 2048L)
+        val data = ByteArray(directory.size.toInt()); raf.readFully(data)
+        val result = mutableListOf<IsoEntry>(); var pos = 0
+        while (pos < data.size) {
+            val length = data[pos].toInt() and 0xFF
+            if (length == 0) { pos = ((pos / 2048) + 1) * 2048; continue }
+            if (length < 34 || pos + length > data.size) break
+            val rec = data.copyOfRange(pos, pos + length); val nameLength = rec[32].toInt() and 0xFF
+            if (nameLength > 0 && 33 + nameLength <= rec.size) {
+                val rawName = rec.copyOfRange(33, 33 + nameLength)
+                val special = rawName.size == 1 && (rawName[0].toInt() == 0 || rawName[0].toInt() == 1)
+                if (!special) {
+                    val name = String(rawName, Charsets.US_ASCII).substringBefore(';').trimEnd('.')
+                    val isDir = (rec[25].toInt() and 0x02) != 0
+                    if (name.isNotBlank()) result.add(IsoEntry(name, isoUInt32LE(rec, 2), isoUInt32LE(rec, 10), isDir))
+                }
+            }
+            pos += length
+        }
+        return result
+    }
+}
+private fun extractIsoEntry(iso: File, entry: IsoEntry, target: File) {
+    if (entry.isDirectory) { target.mkdirs(); return }
+    if (entry.size < 0 || entry.size > 2L * 1024L * 1024L * 1024L) throw IllegalArgumentException("Arquivo ISO muito grande ou tamanho inválido")
+    target.parentFile?.mkdirs()
+    java.io.RandomAccessFile(iso, "r").use { input ->
+        input.seek(entry.extentSector * 2048L)
+        target.outputStream().buffered().use { output ->
+            val buffer = ByteArray(65536); var remaining = entry.size
+            while (remaining > 0) {
+                val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (count <= 0) throw java.io.EOFException("ISO terminou inesperadamente")
+                output.write(buffer, 0, count); remaining -= count
+            }
+        }
+    }
+}
+private fun extractIsoDirectory(iso: File, path: String, destination: File) {
+    destination.mkdirs()
+    for (entry in listIsoDirectory(iso, path)) {
+        val safeName = entry.name.replace('/', '_').replace('\\', '_')
+        val target = File(destination, safeName)
+        if (entry.isDirectory) extractIsoDirectory(iso, path + entry.name.trimEnd('/') + "/", target)
+        else extractIsoEntry(iso, entry, target)
+    }
+}
+
+private fun rewriteZipEntryWithFile(archive: File, targetPath: String, replacementFile: File): Boolean {
+    val temp = File(archive.parentFile, archive.name + ".edit_" + System.nanoTime())
+    return try {
+        java.util.zip.ZipFile(archive).use { sourceZip ->
+            java.util.zip.ZipOutputStream(temp.outputStream().buffered()).use { outputZip ->
+                val entries = sourceZip.entries()
+                var replaced = false
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val outputEntry = java.util.zip.ZipEntry(entry.name).apply {
+                        comment = entry.comment
+                        time = entry.time
+                    }
+                    outputZip.putNextEntry(outputEntry)
+                    if (entry.name == targetPath) {
+                        replacementFile.inputStream().buffered().use { it.copyTo(outputZip) }
+                        replaced = true
+                    } else if (!entry.isDirectory) {
+                        sourceZip.getInputStream(entry).use { it.copyTo(outputZip) }
+                    }
+                    outputZip.closeEntry()
+                }
+                if (!replaced) error("Entrada não encontrada no ZIP")
+            }
+        }
+        java.nio.file.Files.move(temp.toPath(), archive.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        true
+    } catch (_: Exception) {
+        temp.delete()
+        false
+    }
 }
 
 private fun rewriteZipEntry(archive: File, targetPath: String, replacementPath: String?): Boolean {
