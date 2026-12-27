@@ -825,6 +825,18 @@ fun FileManagerHome() {
     }
 
     if (archiveBrowsingFile != null) {
+        // BackHandler local ao navegador de ZIP: intercepta o voltar do sistema antes
+        // do dismiss do Dialog e sobe um nível; na raiz, fecha o arquivo compactado.
+        BackHandler(enabled = true) {
+            val normalized = archiveBrowsingPath.trimEnd('/')
+            if (normalized.isNotEmpty()) {
+                val slash = normalized.lastIndexOf('/')
+                archiveBrowsingPath = if (slash >= 0) normalized.substring(0, slash + 1) else ""
+            } else {
+                archiveBrowsingFile = null
+                archiveBrowsingPath = ""
+            }
+        }
         val archive = archiveBrowsingFile!!
         var entryMenu by remember { mutableStateOf<String?>(null) }
         var destinationDialogEntry by remember { mutableStateOf<String?>(null) }
@@ -861,8 +873,9 @@ fun FileManagerHome() {
                         if (archiveBrowsingPath.isNotEmpty()) {
                             TextButton(onClick = {
                                 playUiSound(context, "back")
-                                val parent = archiveBrowsingPath.substringBeforeLast('/', "")
-                                archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/"
+                                val normalized = archiveBrowsingPath.trimEnd('/')
+                                val slash = normalized.lastIndexOf('/')
+                                archiveBrowsingPath = if (slash >= 0) normalized.substring(0, slash + 1) else ""
                             }) { Text("← Voltar") }
                         }
                         Text(archive.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1588,7 +1601,7 @@ private fun FileRow(file: File, selected: Boolean, selectionMode: Boolean, onTog
             if (!file.isDirectory && file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                 DropdownMenuItem(text = { Text("Extrair aqui / abrir arquivo compactado") }, leadingIcon = { Icon(Icons.Default.Archive, null) }, onClick = { menuExpanded = false; onExtract() })
             }
-            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg")) DropdownMenuItem(text = { Text("Editar texto") }, onClick = { menuExpanded = false; onEdit() })
+            if (!file.isDirectory && file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg","lib","equ","s28","tst")) DropdownMenuItem(text = { Text("Editar código/ASM Mega Drive") }, onClick = { menuExpanded = false; onEdit() })
             DropdownMenuItem(text = { Text("Editor hexadecimal") }, onClick = { menuExpanded = false; onHex() })
             DropdownMenuItem(text = { Text("Copiar") }, onClick = { menuExpanded = false; onCopy() })
             DropdownMenuItem(text = { Text("Recortar") }, onClick = { menuExpanded = false; onCut() })
