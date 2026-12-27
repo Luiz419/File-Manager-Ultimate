@@ -904,12 +904,19 @@ fun FileManagerHome() {
                                         } else {
                                             Thread {
                                                 try {
-                                                    val extracted = File(context.cacheDir, "archive_preview_" + name)
+                                                    val entryPathForOpen = archiveBrowsingPath + name
+                                                    val extracted = File(context.cacheDir, "archive_preview_" + entryPathForOpen.replace('/', '_'))
                                                     java.util.zip.ZipFile(archive).use { zip ->
-                                                        val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                        val entry = zip.getEntry(entryPathForOpen) ?: error("Entrada não encontrada")
                                                         zip.getInputStream(entry).use { input -> extracted.outputStream().use { output -> input.copyTo(output) } }
                                                     }
-                                                    context.mainExecutor.execute { openFile(context, extracted) }
+                                                    context.mainExecutor.execute {
+                                                        if (isEditableTextFile(extracted) && extracted.length() <= 262144L) {
+                                                            archiveEditTarget = archive to entryPathForOpen
+                                                            editorFile = extracted
+                                                            editorText = try { extracted.readText(Charsets.UTF_8) } catch (_: Exception) { extracted.readText() }
+                                                        } else openFile(context, extracted)
+                                                    }
                                                 } catch (e: Exception) {
                                                     context.mainExecutor.execute { Toast.makeText(context, "Não foi possível abrir: ${e.message}", Toast.LENGTH_LONG).show() }
                                                 }
@@ -933,12 +940,19 @@ fun FileManagerHome() {
                                             if (kind == "DIR") archiveBrowsingPath = entryPath
                                             else Thread {
                                                 try {
-                                                    val extracted = File(context.cacheDir, "archive_preview_" + name)
+                                                    val entryPathForOpen = archiveBrowsingPath + name
+                                                    val extracted = File(context.cacheDir, "archive_preview_" + entryPathForOpen.replace('/', '_'))
                                                     java.util.zip.ZipFile(archive).use { zip ->
-                                                        val entry = zip.getEntry(archiveBrowsingPath + name) ?: error("Entrada não encontrada")
+                                                        val entry = zip.getEntry(entryPathForOpen) ?: error("Entrada não encontrada")
                                                         zip.getInputStream(entry).use { input -> extracted.outputStream().use { output -> input.copyTo(output) } }
                                                     }
-                                                    context.mainExecutor.execute { openFile(context, extracted) }
+                                                    context.mainExecutor.execute {
+                                                        if (isEditableTextFile(extracted) && extracted.length() <= 262144L) {
+                                                            archiveEditTarget = archive to entryPathForOpen
+                                                            editorFile = extracted
+                                                            editorText = try { extracted.readText(Charsets.UTF_8) } catch (_: Exception) { extracted.readText() }
+                                                        } else openFile(context, extracted)
+                                                    }
                                                 } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao abrir: ${e.message}", Toast.LENGTH_LONG).show() } }
                                             }.start()
                                         })
@@ -1218,12 +1232,24 @@ fun FileManagerHome() {
                         val target = editorFile
                         if (target != null) Thread {
                             try {
-                                if (target.exists() && target.isFile) {
-                                    val backup = File(target.parentFile, target.name + ".bak")
-                                    target.copyTo(backup, overwrite = true)
+                                val archiveTarget = archiveEditTarget
+                                if (archiveTarget != null) {
+                                    val (sourceArchive, zipEntryPath) = archiveTarget
+                                    val staged = File(context.cacheDir, "fm_zip_edit_" + System.nanoTime() + "_" + target.name)
+                                    staged.writeText(editorText, Charsets.UTF_8)
+                                    val archiveBackup = File(sourceArchive.parentFile, sourceArchive.name + ".bak")
+                                    sourceArchive.copyTo(archiveBackup, overwrite = true)
+                                    if (!rewriteZipEntryWithFile(sourceArchive, zipEntryPath, staged)) error("Não foi possível substituir a entrada no ZIP")
+                                    staged.delete()
+                                    context.mainExecutor.execute { Toast.makeText(context, "Código salvo dentro do ZIP • backup .bak criado", Toast.LENGTH_SHORT).show(); refreshKey++ }
+                                } else {
+                                    if (target.exists() && target.isFile) {
+                                        val backup = File(target.parentFile, target.name + ".bak")
+                                        target.copyTo(backup, overwrite = true)
+                                    }
+                                    target.writeText(editorText, Charsets.UTF_8)
+                                    context.mainExecutor.execute { Toast.makeText(context, "Arquivo salvo • backup .bak atualizado", Toast.LENGTH_SHORT).show(); refreshKey++ }
                                 }
-                                target.writeText(editorText)
-                                context.mainExecutor.execute { Toast.makeText(context, "Arquivo salvo • backup .bak atualizado", Toast.LENGTH_SHORT).show(); refreshKey++ }
                             } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show() } }
                         }.start()
                     }) { Text("Salvar") }
