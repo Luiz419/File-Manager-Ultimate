@@ -204,6 +204,8 @@ fun FileManagerHome() {
     var viewerFile by remember { mutableStateOf<File?>(null) }
     var imageEditorFile by remember { mutableStateOf<File?>(null) }
     var hexEditorFile by remember { mutableStateOf<File?>(null) }
+    var exeAnalyzerDialog by remember { mutableStateOf(false) }
+    var exeAnalyzerReport by remember { mutableStateOf("Selecione exatamente um arquivo EXE na lista e abra esta ferramenta.") }
     var viewMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("view_mode", "Lista") ?: "Lista") }
     var sortMode by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getString("sort_mode", "Nome") ?: "Nome") }
     var fontScalePref by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getFloat("font_scale", 1f)) }
@@ -436,6 +438,7 @@ fun FileManagerHome() {
                         DropdownMenuItem(text = { Text("Permissão de armazenamento") }, leadingIcon = { Icon(Icons.Default.Storage, null) }, onClick = { menuExpanded = false; requestStorageAccess() })
                         DropdownMenuItem(text = { Text("Configurações") }, leadingIcon = { Icon(Icons.Default.Settings, null) }, onClick = { menuExpanded = false; settingsDialog = true })
                         
+                        DropdownMenuItem(text = { Text("Analisador EXE → APK (experimental)") }, onClick = { menuExpanded = false; val exe = selectedFiles.singleOrNull(); if (exe == null || !exe.extension.equals("exe", true)) { Toast.makeText(context, "Selecione exatamente um arquivo .EXE antes de abrir o analisador.", Toast.LENGTH_LONG).show() } else { exeAnalyzerReport = analyzeWindowsExe(exe); exeAnalyzerDialog = true } })
                         DropdownMenuItem(text = { Text("Terminal ROOT") }, onClick = { menuExpanded = false; rootTerminalOpen = true })
                     }
                 },
@@ -582,7 +585,9 @@ fun FileManagerHome() {
                                     folderStack.add(currentFolder)
                                     currentFolder = file
                                     refreshKey++
-                                } else if (file.extension.equals("obj", true)) {\n                                    hexEditorFile = file\n                                } else if (file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg")) {
+                                } else if (file.extension.equals("obj", true)) {
+                                    hexEditorFile = file
+                                } else if (file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg","lib","equ","s28","tst")) {
                                     if (file.length() <= 262144L) {
                                         editorFile = file
                                         editorText = try { file.readText() } catch (_: Exception) { "" }
@@ -628,6 +633,21 @@ fun FileManagerHome() {
     }
 
 
+
+    if (exeAnalyzerDialog) {
+        AlertDialog(
+            onDismissRequest = { exeAnalyzerDialog = false },
+            title = { Text("Analisador EXE → APK") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                    Text(exeAnalyzerReport)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Aviso: análise de EXE não converte automaticamente o programa em APK. Para execução Android é necessário portar/reimplementar o código ou usar camada de compatibilidade/virtualização apropriada.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { exeAnalyzerDialog = false }) { Text("Fechar") } }
+        )
+    }
 
     if (bulkRenameDialog) {
         AlertDialog(
@@ -1821,7 +1841,7 @@ private fun extractRarFile(context: android.content.Context, rar: File, currentF
 
 private fun openFile(context: android.content.Context, file: File) {
     val extension = file.extension.lowercase()
-    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*"
+    val mime = when (extension) { "doc" -> "application/msword"; "obj" -> "application/octet-stream"; "s28" -> "text/plain"; else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "*/*" }
     val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, mime)
