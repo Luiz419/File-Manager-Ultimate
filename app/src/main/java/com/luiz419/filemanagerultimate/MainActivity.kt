@@ -600,9 +600,9 @@ fun FileManagerHome() {
                                     } else {
                                         Toast.makeText(context, "Arquivo texto muito grande (${readableSize(file.length())}). Limite seguro: 64 KB.", Toast.LENGTH_LONG).show()
                                     }
-                                } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga")) {
+                                } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga","ac3","eac3","dts","mka","mid","midi","mod","xm","it","s3m","m4b","caf","au","snd","voc")) {
                                     backgroundMusicFile = file
-                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mid","midi")) {
+                                } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","jpe","jfif","pjpeg","pjp","psd","raw","dng","cr2","nef","arw","orf","rw2","svg","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mpe","mpv","m2v","ts","mts","m2ts","vob","ogv","flv","wmv","asf","f4v","divx","xvid","mid","midi")) {
                                     viewerFile = file
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                                     if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else if (file.extension.equals("rar", true)) { val cacheRoot = File(context.cacheDir, "rar_browse_" + file.nameWithoutExtension); Thread { try { cacheRoot.deleteRecursively(); cacheRoot.mkdirs(); Junrar.extract(file, cacheRoot); context.mainExecutor.execute { rarBrowseRoot = cacheRoot; rarBrowseCurrent = cacheRoot } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao abrir RAR: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
@@ -1423,11 +1423,11 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
                 TextButton(onClick = onDismiss) { Text("Fechar") }
             }
             when (ext) {
-                "png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff", "heic", "heif", "avif" -> AndroidView(
+                "png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff", "heic", "heif", "avif", "jpe", "jfif", "pjpeg", "pjp", "psd", "raw", "dng", "cr2", "nef", "arw", "orf", "rw2", "svg" -> AndroidView(
                     factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(decodeThumbnailBitmap(file, 900)) } },
                     modifier = Modifier.fillMaxSize().weight(1f)
                 )
-                "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg" -> Column(Modifier.fillMaxSize().weight(1f)) {
+                "mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v", "mpeg", "mpg", "mpe", "mpv", "m2v", "ts", "mts", "m2ts", "vob", "ogv", "flv", "wmv", "asf", "f4v", "divx", "xvid" -> Column(Modifier.fillMaxSize().weight(1f)) {
                     AndroidView(
                         factory = { ctx -> VideoView(ctx).apply {
                             videoView = this
@@ -1460,7 +1460,7 @@ private fun MediaViewerDialog(file: File, onDismiss: () -> Unit, onEditImage: ()
                     }) { Text("Exportar trecho MP4") }
                     if (mediaError.isNotBlank()) Text(mediaError, color = Color(0xFFFF8A80))
                 }
-                 "mp3", "ogg", "wav", "m4a", "flac", "aac", "wma", "opus", "mid", "midi" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                 "mp3", "ogg", "wav", "m4a", "flac", "aac", "wma", "opus", "amr", "aiff", "aif", "ape", "mpc", "3ga", "ac3", "eac3", "dts", "mka", "mid", "midi", "mod", "xm", "it", "s3m", "m4b", "caf", "au", "snd", "voc" -> Column(Modifier.fillMaxSize().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Icon(Icons.Default.InsertDriveFile, contentDescription = null, tint = accentBlue, modifier = Modifier.size(72.dp))
                     Text(file.name, color = Color.White)
                     if (mediaError.isNotBlank()) Text(mediaError, color = Color(0xFFFF8A80))
