@@ -2,11 +2,13 @@ name: Android APK
 
 on:
   push:
+    branches: [ main, "feature/**" ]
+  pull_request:
     branches: [ main ]
   workflow_dispatch:
 
 concurrency:
-  group: file-manager-ultimate-main-build
+  group: file-manager-ultimate-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
