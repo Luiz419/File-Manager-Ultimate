@@ -586,9 +586,9 @@ fun FileManagerHome() {
                                     folderStack.add(currentFolder)
                                     currentFolder = file
                                     refreshKey++
-                                } else if (file.extension.equals("obj", true)) {
+                                } else if (file.extension.lowercase() in MEGADRIVE_BINARY_EXTENSIONS || file.extension.equals("obj", true)) {
                                     hexEditorFile = file
-                                } else if (file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg","lib","equ","s28","tst")) {
+                                } else if (isEditableTextFile(file)) {
                                     if (file.length() <= 65536L) {
                                         try {
                                             val loadedText = readTextFileSafely(file)
@@ -606,7 +606,10 @@ fun FileManagerHome() {
                                     viewerFile = file
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                                     if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else if (file.extension.equals("rar", true)) { val cacheRoot = File(context.cacheDir, "rar_browse_" + file.nameWithoutExtension); Thread { try { cacheRoot.deleteRecursively(); cacheRoot.mkdirs(); Junrar.extract(file, cacheRoot); context.mainExecutor.execute { rarBrowseRoot = cacheRoot; rarBrowseCurrent = cacheRoot } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao abrir RAR: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
-                                } else openFile(context, file)
+                                } else {
+                                    // Sempre abrir internamente: formatos desconhecidos vão para o visualizador hexadecimal.
+                                    hexEditorFile = file
+                                }
                             },
                             onRename = { renameTarget = file; renameText = file.name },
                             onEdit = { if (file.length() <= 65536L) { try { editorText = readTextFileSafely(file); editorFile = file } catch (e: Exception) { Toast.makeText(context, "Não foi possível abrir texto: ${e.message}", Toast.LENGTH_LONG).show() } } else Toast.makeText(context, "Arquivo muito grande (${readableSize(file.length())}). Limite seguro: 64 KB.", Toast.LENGTH_LONG).show() },
@@ -1907,6 +1910,16 @@ private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphi
         BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
     } catch (_: Exception) { null }
 }
+
+private val MEGADRIVE_BINARY_EXTENSIONS = setOf(
+    "dat","bin","68k","rom","md","gen","smd","sms","gg","sg","32x",
+    "art","tile","tiles","map","mapp","met","mne","nem","kos","kosinski",
+    "pal","palette","plc","dplc","raw","unc","pcm","wav","vram","cram",
+    "spr","sprite","obj","ani","anim","frame","tbl","table","offset",
+    "macro","mac","lst","rel","abs","o","out","pat","pattern","chunk",
+    "block","layout","collision","col","height","angle","sfx","mus","bin",
+    "s1","s2","s3","s3k","scd","ssf","p"
+)
 
 private fun readTextFileSafely(file: File): String {
     require(file.isFile) { "Não é um arquivo regular." }
