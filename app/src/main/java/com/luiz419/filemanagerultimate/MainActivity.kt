@@ -247,9 +247,11 @@ fun FileManagerHome() {
     var ftpControlOpen by remember { mutableStateOf(false) }
     var archiveBrowsingFile by remember { mutableStateOf<File?>(null) }
     var archiveBrowsingPath by remember { mutableStateOf("") }
+    var isoBrowsingFile by remember { mutableStateOf<File?>(null) }
+    var isoBrowsingPath by remember { mutableStateOf("") }
 
     // Botão voltar: fecha camadas abertas antes de navegar para a pasta anterior.
-    BackHandler(enabled = drawerState.isOpen || settingsDialog || languageDialog || ftpControlOpen || rootTerminalOpen || editorFile != null || viewerFile != null || imageEditorFile != null || hexEditorFile != null || archiveBrowsingFile != null || rarBrowseCurrent != null || folderStack.isNotEmpty() || currentFolder.absolutePath != Environment.getExternalStorageDirectory().absolutePath || activeTabIndex > 0) {
+    BackHandler(enabled = drawerState.isOpen || settingsDialog || languageDialog || ftpControlOpen || rootTerminalOpen || editorFile != null || viewerFile != null || imageEditorFile != null || hexEditorFile != null || archiveBrowsingFile != null || isoBrowsingFile != null || rarBrowseCurrent != null || folderStack.isNotEmpty() || currentFolder.absolutePath != Environment.getExternalStorageDirectory().absolutePath || activeTabIndex > 0) {
         when {
             drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
             languageDialog -> languageDialog = false
@@ -261,6 +263,7 @@ fun FileManagerHome() {
             imageEditorFile != null -> imageEditorFile = null
             hexEditorFile != null -> hexEditorFile = null
             archiveBrowsingFile != null -> { if (archiveBrowsingPath.isNotEmpty()) { val parent = archiveBrowsingPath.substringBeforeLast("/", ""); archiveBrowsingPath = if (parent.isEmpty()) "" else "$parent/" } else { archiveBrowsingFile = null; archiveBrowsingPath = "" } }
+            isoBrowsingFile != null -> { if (isoBrowsingPath.isNotEmpty()) { val p = isoBrowsingPath.trimEnd('/').substringBeforeLast("/", ""); isoBrowsingPath = if (p.isEmpty()) "" else "$p/" } else { isoBrowsingFile = null; isoBrowsingPath = "" } }
             rarBrowseCurrent != null && rarBrowseCurrent != rarBrowseRoot -> rarBrowseCurrent = rarBrowseCurrent?.parentFile
             rarBrowseCurrent != null -> { rarBrowseCurrent = null; rarBrowseRoot = null }
             folderStack.isNotEmpty() -> { currentFolder = folderStack.removeAt(folderStack.lastIndex); refreshKey++ }
@@ -604,6 +607,7 @@ fun FileManagerHome() {
                                     backgroundMusicFile = file
                                 } else if (file.extension.lowercase() in listOf("png","jpg","jpeg","gif","bmp","webp","ico","tif","tiff","heic","heif","avif","jpe","jfif","pjpeg","pjp","psd","raw","dng","cr2","nef","arw","orf","rw2","svg","mp4","mkv","webm","3gp","mov","avi","m4v","mpeg","mpg","mpe","mpv","m2v","ts","mts","m2ts","vob","ogv","flv","wmv","asf","f4v","divx","xvid","mid","midi")) {
                                     viewerFile = file
+                                } else if (file.extension.equals("iso", true)) { isoBrowsingFile = file; isoBrowsingPath = ""
                                 } else if (file.extension.lowercase() in listOf("zip","rar","7z","tar","tgz","gz","bz2","xz","txz","jar","war","ear","apk","ar","cpio")) {
                                     if (file.extension.equals("zip", true) || file.extension.equals("jar", true) || file.extension.equals("apk", true)) { archiveBrowsingFile = file; archiveBrowsingPath = "" } else if (file.extension.equals("rar", true)) { val cacheRoot = File(context.cacheDir, "rar_browse_" + file.nameWithoutExtension); Thread { try { cacheRoot.deleteRecursively(); cacheRoot.mkdirs(); Junrar.extract(file, cacheRoot); context.mainExecutor.execute { rarBrowseRoot = cacheRoot; rarBrowseCurrent = cacheRoot } } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ao abrir RAR: ${e.message}", Toast.LENGTH_LONG).show() } } }.start() } else extractRarFile(context, file, currentFolder) { message -> Toast.makeText(context, message, Toast.LENGTH_LONG).show(); refreshKey++ }
                                 } else {
@@ -830,6 +834,54 @@ fun FileManagerHome() {
             dismissButton = {
                 TextButton(onClick = { rootTerminalOpen = false }) { Text("Fechar") }
             }
+        )
+    }
+
+    if (isoBrowsingFile != null) {
+        val isoFile = isoBrowsingFile!!
+        BackHandler(enabled = true) {
+            val p = isoBrowsingPath.trimEnd('/').substringBeforeLast("/", "")
+            if (isoBrowsingPath.isNotEmpty()) isoBrowsingPath = if (p.isEmpty()) "" else "$p/"
+            else { isoBrowsingFile = null; isoBrowsingPath = "" }
+        }
+        val entries = remember(isoFile, isoBrowsingPath) { try { listIsoDirectory(isoFile, isoBrowsingPath) } catch (_: Exception) { emptyList() } }
+        AlertDialog(
+            modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp), containerColor = appDark,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            onDismissRequest = { isoBrowsingFile = null; isoBrowsingPath = "" },
+            title = { Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isoBrowsingPath.isNotEmpty()) TextButton(onClick = { val p = isoBrowsingPath.trimEnd('/').substringBeforeLast("/", ""); isoBrowsingPath = if (p.isEmpty()) "" else "$p/" }) { Text("← Voltar") }
+                    Text(isoFile.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("/" + isoBrowsingPath, style = MaterialTheme.typography.labelSmall, color = Color(0xFF9EADB9))
+            } },
+            text = { Column(Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(rememberScrollState())) {
+                if (entries.isEmpty()) Text("Pasta vazia ou ISO não compatível.")
+                entries.forEach { entry ->
+                    Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (entry.isDirectory) "📁 " else "📄 ") + entry.name, Modifier.weight(1f).clickable {
+                            if (entry.isDirectory) isoBrowsingPath += entry.name.trimEnd('/') + "/"
+                            else Thread { try {
+                                val tmp = File(context.cacheDir, "iso_preview_" + System.nanoTime() + "_" + entry.name.substringAfterLast('/'))
+                                extractIsoEntry(isoFile, entry, tmp)
+                                context.mainExecutor.execute { openFile(context, tmp) }
+                            } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro ISO: " + e.message, Toast.LENGTH_LONG).show() } } }.start()
+                        })
+                        if (!entry.isDirectory) TextButton(onClick = { Thread { try {
+                            val target = File(currentFolder, entry.name.substringAfterLast('/'))
+                            extractIsoEntry(isoFile, entry, target)
+                            context.mainExecutor.execute { Toast.makeText(context, "Extraído: " + target.name, Toast.LENGTH_SHORT).show(); refreshKey++ }
+                        } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Falha: " + e.message, Toast.LENGTH_LONG).show() } } }.start() }) { Text("Extrair") }
+                    }
+                }
+            } },
+            confirmButton = { TextButton(onClick = { isoBrowsingFile = null; isoBrowsingPath = "" }) { Text("Fechar") } },
+            dismissButton = { TextButton(onClick = { Thread { try {
+                val dest = File(currentFolder, isoFile.nameWithoutExtension + "_ISO")
+                extractIsoDirectory(isoFile, "", dest)
+                context.mainExecutor.execute { Toast.makeText(context, "ISO extraída para " + dest.name, Toast.LENGTH_LONG).show(); refreshKey++ }
+            } catch (e: Exception) { context.mainExecutor.execute { Toast.makeText(context, "Erro extração: " + e.message, Toast.LENGTH_LONG).show() } } }.start() }) { Text("Extrair tudo") } }
         )
     }
 
