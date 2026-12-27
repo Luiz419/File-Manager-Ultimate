@@ -1945,6 +1945,83 @@ private fun isEditableTextFile(file: File): Boolean {
     )
 }
 
+
+private data class IsoEntry(val name: String, val extentSector: Long, val size: Long, val isDirectory: Boolean)
+private fun isoUInt32LE(bytes: ByteArray, offset: Int): Long =
+    (bytes[offset].toLong() and 0xFF) or ((bytes[offset + 1].toLong() and 0xFF) shl 8) or
+    ((bytes[offset + 2].toLong() and 0xFF) shl 16) or ((bytes[offset + 3].toLong() and 0xFF) shl 24)
+
+private fun isoRootEntry(iso: File): IsoEntry {
+    java.io.RandomAccessFile(iso, "r").use { raf ->
+        raf.seek(16L * 2048L)
+        val pvd = ByteArray(2048); raf.readFully(pvd)
+        if ((pvd[0].toInt() and 0xFF) != 1 || String(pvd, 1, 5, Charsets.US_ASCII) != "CD001")
+            throw IllegalArgumentException("ISO 9660 inválida ou não suportada")
+        val length = pvd[156].toInt() and 0xFF
+        if (length < 34) throw IllegalArgumentException("Registro raiz inválido")
+        val rec = pvd.copyOfRange(156, 156 + length)
+        return IsoEntry("", isoUInt32LE(rec, 2), isoUInt32LE(rec, 10), true)
+    }
+}
+private fun listIsoDirectory(iso: File, path: String): List<IsoEntry> {
+    var dir = isoRootEntry(iso)
+    for (part in path.trim('/').split('/').filter { it.isNotBlank() }) {
+        dir = listIsoRecords(iso, dir).firstOrNull { it.isDirectory && it.name.equals(part, true) }
+            ?: throw IllegalArgumentException("Diretório ISO não encontrado: $part")
+    }
+    return listIsoRecords(iso, dir).sortedWith(compareBy<IsoEntry> { !it.isDirectory }.thenBy { it.name.lowercase() })
+}
+private fun listIsoRecords(iso: File, directory: IsoEntry): List<IsoEntry> {
+    if (directory.size <= 0 || directory.size > 64L * 1024L * 1024L) throw IllegalArgumentException("Tamanho do diretório ISO inválido")
+    java.io.RandomAccessFile(iso, "r").use { raf ->
+        raf.seek(directory.extentSector * 2048L)
+        val data = ByteArray(directory.size.toInt()); raf.readFully(data)
+        val result = mutableListOf<IsoEntry>(); var pos = 0
+        while (pos < data.size) {
+            val length = data[pos].toInt() and 0xFF
+            if (length == 0) { pos = ((pos / 2048) + 1) * 2048; continue }
+            if (length < 34 || pos + length > data.size) break
+            val rec = data.copyOfRange(pos, pos + length); val nameLength = rec[32].toInt() and 0xFF
+            if (nameLength > 0 && 33 + nameLength <= rec.size) {
+                val rawName = rec.copyOfRange(33, 33 + nameLength)
+                val special = rawName.size == 1 && (rawName[0].toInt() == 0 || rawName[0].toInt() == 1)
+                if (!special) {
+                    val name = String(rawName, Charsets.US_ASCII).substringBefore(';').trimEnd('.')
+                    val isDir = (rec[25].toInt() and 0x02) != 0
+                    if (name.isNotBlank()) result.add(IsoEntry(name, isoUInt32LE(rec, 2), isoUInt32LE(rec, 10), isDir))
+                }
+            }
+            pos += length
+        }
+        return result
+    }
+}
+private fun extractIsoEntry(iso: File, entry: IsoEntry, target: File) {
+    if (entry.isDirectory) { target.mkdirs(); return }
+    if (entry.size < 0 || entry.size > 2L * 1024L * 1024L * 1024L) throw IllegalArgumentException("Arquivo ISO muito grande ou tamanho inválido")
+    target.parentFile?.mkdirs()
+    java.io.RandomAccessFile(iso, "r").use { input ->
+        input.seek(entry.extentSector * 2048L)
+        target.outputStream().buffered().use { output ->
+            val buffer = ByteArray(65536); var remaining = entry.size
+            while (remaining > 0) {
+                val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                if (count <= 0) throw java.io.EOFException("ISO terminou inesperadamente")
+                output.write(buffer, 0, count); remaining -= count
+            }
+        }
+    }
+}
+private fun extractIsoDirectory(iso: File, path: String, destination: File) {
+    destination.mkdirs()
+    for (entry in listIsoDirectory(iso, path)) {
+        val safeName = entry.name.replace('/', '_').replace('\\', '_')
+        val target = File(destination, safeName)
+        if (entry.isDirectory) extractIsoDirectory(iso, path + entry.name.trimEnd('/') + "/", target)
+        else extractIsoEntry(iso, entry, target)
+    }
+}
+
 private fun rewriteZipEntryWithFile(archive: File, targetPath: String, replacementFile: File): Boolean {
     val temp = File(archive.parentFile, archive.name + ".edit_" + System.nanoTime())
     return try {
