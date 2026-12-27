@@ -589,11 +589,16 @@ fun FileManagerHome() {
                                 } else if (file.extension.equals("obj", true)) {
                                     hexEditorFile = file
                                 } else if (file.extension.lowercase() in listOf("txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml","kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties","sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp","cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat","cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg","lib","equ","s28","tst")) {
-                                    if (file.length() <= 262144L) {
-                                        editorFile = file
-                                        editorText = try { file.readText() } catch (_: Exception) { "" }
+                                    if (file.length() <= 65536L) {
+                                        try {
+                                            val loadedText = readTextFileSafely(file)
+                                            editorFile = file
+                                            editorText = loadedText
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Não foi possível abrir texto: ${e.message}", Toast.LENGTH_LONG).show()
+                                        }
                                     } else {
-                                        Toast.makeText(context, "Arquivo TXT/texto muito grande (${readableSize(file.length())}). Limite do editor: 256 KB para evitar travamentos. Abra com outro aplicativo.", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "Arquivo texto muito grande (${readableSize(file.length())}). Limite seguro: 64 KB.", Toast.LENGTH_LONG).show()
                                     }
                                 } else if (file.extension.lowercase() in listOf("mp3","ogg","wav","m4a","flac","aac","wma","opus","amr","aiff","aif","ape","mpc","3ga")) {
                                     backgroundMusicFile = file
@@ -604,7 +609,7 @@ fun FileManagerHome() {
                                 } else openFile(context, file)
                             },
                             onRename = { renameTarget = file; renameText = file.name },
-                            onEdit = { if (file.length() <= 262144L) { editorFile = file; editorText = try { file.readText() } catch (_: Exception) { "" } } else Toast.makeText(context, "Arquivo muito grande (${readableSize(file.length())}). Limite do editor: 256 KB.", Toast.LENGTH_LONG).show() },
+                            onEdit = { if (file.length() <= 65536L) { try { editorText = readTextFileSafely(file); editorFile = file } catch (e: Exception) { Toast.makeText(context, "Não foi possível abrir texto: ${e.message}", Toast.LENGTH_LONG).show() } } else Toast.makeText(context, "Arquivo muito grande (${readableSize(file.length())}). Limite seguro: 64 KB.", Toast.LENGTH_LONG).show() },
                             onHex = { hexEditorFile = file },
                             selected = selectedFiles.contains(file),
                             selectionMode = selectedFiles.isNotEmpty(),
@@ -1258,11 +1263,11 @@ fun FileManagerHome() {
                 OutlinedTextField(value = editorText, onValueChange = { nextText ->
                     if (nextText.length <= 262144 && nextText != editorText) {
                         undoStack.add(editorText)
-                        if (undoStack.size > 100) undoStack.removeAt(0)
+                        if (undoStack.size > 20) undoStack.removeAt(0)
                         redoStack.clear()
                         editorText = nextText
                     }
-                }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = 12000, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
+                }, modifier = Modifier.fillMaxSize().weight(1f), maxLines = 200, textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScalePref).sp))
                 if (replaceDialogOpen) AlertDialog(onDismissRequest = { replaceDialogOpen = false }, title = { Text("Buscar e substituir") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value = findText, onValueChange = { findText = it }, label = { Text("Texto para buscar") }, singleLine = true); OutlinedTextField(value = replaceText, onValueChange = { replaceText = it }, label = { Text("Substituir por") }, singleLine = true); Text("Ocorrências: ${if (findText.isBlank()) 0 else Regex(Regex.escape(findText)).findAll(editorText).count()}") } }, confirmButton = { TextButton(onClick = { if (findText.isNotBlank()) { val count = Regex(Regex.escape(findText)).findAll(editorText).count(); editorText = editorText.replace(findText, replaceText); Toast.makeText(context, "$count ocorrência(s) substituída(s)", Toast.LENGTH_SHORT).show() }; replaceDialogOpen = false }) { Text("Substituir tudo") } }, dismissButton = { TextButton(onClick = { replaceDialogOpen = false }) { Text("Cancelar") } })
             }
         }
@@ -1901,6 +1906,19 @@ private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphi
         while (bounds.outWidth / (sample * 2) >= targetPixels && bounds.outHeight / (sample * 2) >= targetPixels) sample *= 2
         BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
     } catch (_: Exception) { null }
+}
+
+private fun readTextFileSafely(file: File): String {
+    require(file.isFile) { "Não é um arquivo regular." }
+    require(file.length() <= 65536L) { "O arquivo ultrapassa 64 KB." }
+    val bytes = file.inputStream().use { input ->
+        val buffer = ByteArray(65537)
+        val count = input.read(buffer)
+        if (count > 65536) throw IllegalArgumentException("O arquivo ultrapassa 64 KB.")
+        buffer.copyOf(count.coerceAtLeast(0))
+    }
+    if (bytes.any { it == 0.toByte() }) throw IllegalArgumentException("O arquivo contém dados binários.")
+    return String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
 }
 
 private fun isEditableTextFile(file: File): Boolean {
