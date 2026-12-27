@@ -256,7 +256,7 @@ fun FileManagerHome() {
             settingsDialog -> settingsDialog = false
             ftpControlOpen -> ftpControlOpen = false
             rootTerminalOpen -> rootTerminalOpen = false
-            editorFile != null -> editorFile = null
+            editorFile != null -> { editorFile = null; archiveEditTarget = null }
             viewerFile != null -> viewerFile = null
             imageEditorFile != null -> imageEditorFile = null
             hexEditorFile != null -> hexEditorFile = null
@@ -1220,14 +1220,14 @@ fun FileManagerHome() {
         var replaceDialogOpen by remember(editorFile?.absolutePath) { mutableStateOf(false) }
         var findText by remember(editorFile?.absolutePath) { mutableStateOf("") }
         var replaceText by remember(editorFile?.absolutePath) { mutableStateOf("") }
-        Dialog(onDismissRequest = { editorFile = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Dialog(onDismissRequest = { editorFile = null; archiveEditTarget = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Column(Modifier.fillMaxSize().background(appDark).padding(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(editorFile?.name ?: "Editor", modifier = Modifier.weight(1f), color = textBright, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton(enabled = undoStack.isNotEmpty(), onClick = { if (undoStack.isNotEmpty()) { redoStack.add(editorText); editorText = undoStack.removeAt(undoStack.lastIndex) } }) { Text("Desfazer") }
                     TextButton(enabled = redoStack.isNotEmpty(), onClick = { if (redoStack.isNotEmpty()) { undoStack.add(editorText); editorText = redoStack.removeAt(redoStack.lastIndex) } }) { Text("Refazer") }
                     TextButton(onClick = { replaceDialogOpen = true }) { Text("Substituir") }
-                    TextButton(onClick = { playUiSound(context, "exit"); editorFile = null }) { Text("Fechar") }
+                    TextButton(onClick = { playUiSound(context, "exit"); editorFile = null; archiveEditTarget = null }) { Text("Fechar") }
                     Button(onClick = {
                         val target = editorFile
                         if (target != null) Thread {
