@@ -220,6 +220,7 @@ fun FileManagerHome() {
     var showFileSize by remember { mutableStateOf(context.getSharedPreferences("fm_settings", 0).getBoolean("show_file_size", true)) }
     var editorFile by remember { mutableStateOf<File?>(null) }
     var editorText by remember { mutableStateOf("") }
+    var archiveEditTarget by remember { mutableStateOf<Pair<File, String>?>(null) }
     var rootOutput by remember { mutableStateOf("") }
     var rootTerminalOpen by remember { mutableStateOf(false) }
     var rootCommand by remember { mutableStateOf("id") }
@@ -1874,6 +1875,50 @@ private fun decodeThumbnailBitmap(file: File, targetSizeDp: Int): android.graphi
         while (bounds.outWidth / (sample * 2) >= targetPixels && bounds.outHeight / (sample * 2) >= targetPixels) sample *= 2
         BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1); inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 })
     } catch (_: Exception) { null }
+}
+
+private fun isEditableTextFile(file: File): Boolean {
+    return file.extension.lowercase() in setOf(
+        "txt","text","md","markdown","rst","rtf","json","jsonc","json5","lua","xml","html","htm","xhtml",
+        "kt","kts","java","ini","cfg","conf","config","log","csv","tsv","yaml","yml","toml","properties",
+        "sh","bash","zsh","py","python","js","jsx","ts","tsx","css","scss","sass","less","sql","c","h","cpp",
+        "cc","hpp","cs","go","rs","rb","php","pl","pm","swift","dart","gradle","makefile","dockerfile","bat",
+        "cmd","ps1","diff","patch","r","tex","asm","s","inc","gitignore","env","editorconfig","svg",
+        "lib","equ","s28","tst","lst","mac","bin"
+    )
+}
+
+private fun rewriteZipEntryWithFile(archive: File, targetPath: String, replacementFile: File): Boolean {
+    val temp = File(archive.parentFile, archive.name + ".edit_" + System.nanoTime())
+    return try {
+        java.util.zip.ZipFile(archive).use { sourceZip ->
+            java.util.zip.ZipOutputStream(temp.outputStream().buffered()).use { outputZip ->
+                val entries = sourceZip.entries()
+                var replaced = false
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val outputEntry = java.util.zip.ZipEntry(entry.name).apply {
+                        comment = entry.comment
+                        time = entry.time
+                    }
+                    outputZip.putNextEntry(outputEntry)
+                    if (entry.name == targetPath) {
+                        replacementFile.inputStream().buffered().use { it.copyTo(outputZip) }
+                        replaced = true
+                    } else if (!entry.isDirectory) {
+                        sourceZip.getInputStream(entry).use { it.copyTo(outputZip) }
+                    }
+                    outputZip.closeEntry()
+                }
+                if (!replaced) error("Entrada não encontrada no ZIP")
+            }
+        }
+        java.nio.file.Files.move(temp.toPath(), archive.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        true
+    } catch (_: Exception) {
+        temp.delete()
+        false
+    }
 }
 
 private fun rewriteZipEntry(archive: File, targetPath: String, replacementPath: String?): Boolean {
